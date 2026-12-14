@@ -481,7 +481,7 @@ async function handleApi(req, res, urlObj) {
     const slug = decodeURIComponent(p.replace(/\/+$/, '').split('/').pop()).trim();
     const a = await db.get(`SELECT id, apk_file, name, visible FROM apps WHERE slug = ?`, [slug]);
     if (a) a.apk_file = String(a.apk_file || '').trim();
-    if (!a || Number(a.visible) !== 1 || !a.apk_file) return notFound(res);
+    if (!a || Number(a.visible) !== 1 || !a.apk_file) return json(res, 404, { error: 'Not found', reason: !a ? 'no_app' : (Number(a.visible) !== 1 ? 'hidden' : 'no_apk') });
     await db.run(`UPDATE apps SET download_count = download_count + 1 WHERE id = ?`, [a.id]);
     // বাইরের link হলে সেখানে পাঠিয়ে দাও (বড় APK-র জন্য)
     if (/^https?:\/\//i.test(a.apk_file)) {
