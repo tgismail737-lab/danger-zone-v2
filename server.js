@@ -13,6 +13,7 @@ const MAX_UPLOAD = 200 * 1024 * 1024; // 200MB
 const MAX_IMAGE = 10 * 1024 * 1024;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
+const SITE_URL = (process.env.SITE_URL || 'https://dangerzone.cyou').replace(/\/$/, '');
 
 // ---- helpers ----
 function nowIso() { return new Date().toISOString(); }
@@ -133,7 +134,7 @@ function contentTypeFor(file) {
     '.js':'application/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
     '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',
     '.webp':'image/webp', '.svg':'image/svg+xml', '.ico':'image/x-icon',
-    '.apk':'application/vnd.android.package-archive', '.txt':'text/plain; charset=utf-8',
+    '.apk':'application/vnd.android.package-archive', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8',
     '.mp4':'video/mp4', '.webm':'video/webm'
   };
   return map[ext] || 'application/octet-stream';
@@ -148,7 +149,7 @@ function serveStatic(req, res, urlPath) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) { notFound(res); return; }
     const ct = contentTypeFor(filePath);
-    res.writeHead(200, { 'Content-Type': ct, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': ct, 'Content-Length': st.size, 'Cache-Control': filePath.endsWith('.html') ? 'no-cache' : 'public, max-age=86400' });
     if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(filePath).pipe(res);
   });
@@ -321,6 +322,102 @@ async function getSetting(key, def='') {
 }
 async function setSetting(key, value) {
   await db.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [key, String(value ?? '')]);
+}
+
+
+// ---- SEO: robots.txt, sitemap.xml, app page meta ----
+function escapeHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escapeXml(str) { return escapeHtml(str).replace(/'/g,'&apos;'); }
+
+function serveRobots(req, res) {
+  const body = [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /admin/',
+    'Disallow: /api/',
+    '',
+    `Sitemap: ${SITE_URL}/sitemap.xml`,
+    ''
+  ].join('\n');
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'public, max-age=86400' });
+  if (req.method === 'HEAD') { res.end(); return; }
+  res.end(body);
+}
+
+async function serveSitemap(req, res) {
+  const apps = await db.all(`SELECT slug, updated_at, created_at FROM apps WHERE visible = 1 ORDER BY updated_at DESC, id DESC LIMIT 50000`);
+  const urls = [`  <url><loc>${SITE_URL}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`];
+  for (const a of apps) {
+    const lastmod = String(a.updated_at || a.created_at || '').slice(0, 10);
+    urls.push(`  <url><loc>${SITE_URL}/app/${escapeXml(encodeURIComponent(a.slug))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>0.8</priority></url>`);
+  }
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+  res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'public, max-age=3600' });
+  if (req.method === 'HEAD') { res.end(); return; }
+  res.end(body);
+}
+
+async function serveAppPage(req, res, slug) {
+  const template = fs.readFileSync(path.join(PUBLIC, 'app.html'), 'utf8');
+  const a = await db.get(`
+    SELECT a.*, s.name as section_name
+    FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+    WHERE a.slug = ? AND a.visible = 1
+  `, [slug]);
+  if (!a) {
+    const body = template
+      .replace(/<title>[\s\S]*?<\/title>/, '<title>App পাওয়া যায়নি – Danger Zone</title>')
+      .replace('index, follow, max-image-preview:large', 'noindex, follow');
+    res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache' });
+    if (req.method === 'HEAD') { res.end(); return; }
+    res.end(body);
+    return;
+  }
+  const pageUrl = `${SITE_URL}/app/${encodeURIComponent(a.slug)}`;
+  const versionText = a.version ? ` ${a.version}` : '';
+  const title = `${a.name}${versionText} Free Download – Danger Zone`;
+  const descRaw = String(a.description || '').replace(/\s+/g, ' ').trim();
+  const description = (descRaw
+    ? `${a.name}${versionText} – ${descRaw}`
+    : `${a.name}${versionText} প্রিমিয়াম অ্যাপের ফ্রি ভার্সন Danger Zone (dangerzone.cyou) থেকে ডাউনলোড করুন কোনো ঝুঁকি ছাড়াই।`
+  ).slice(0, 300);
+  const image = a.image_file || a.icon_file || '';
+  const imageUrl = image ? (/^https?:\/\//i.test(image) ? image : SITE_URL + image) : '';
+  const ld = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: a.name,
+    url: pageUrl,
+    description,
+    applicationCategory: a.section_name || 'Application',
+    operatingSystem: 'Android',
+    ...(a.version ? { softwareVersion: a.version } : {}),
+    ...(imageUrl ? { image: imageUrl } : {}),
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }
+  };
+  const headExtra = [
+    `<link rel="canonical" href="${escapeHtml(pageUrl)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Danger Zone">`,
+    `<meta property="og:title" content="${escapeHtml(title)}">`,
+    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    `<meta property="og:url" content="${escapeHtml(pageUrl)}">`,
+    imageUrl ? `<meta property="og:image" content="${escapeHtml(imageUrl)}">` : '',
+    `<meta name="twitter:card" content="${imageUrl ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}">`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
+    imageUrl ? `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">` : '',
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
+  ].filter(Boolean).join('\n  ');
+  const body = template
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escapeHtml(description)}">`)
+    .replace('</head>', `  ${headExtra}\n</head>`);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache' });
+  if (req.method === 'HEAD') { res.end(); return; }
+  res.end(body);
 }
 
 // ---- routing ----
@@ -801,12 +898,30 @@ const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const p = urlObj.pathname;
 
+    // Canonical host: www -> apex, http -> https (Render proxy)
+    const host = String(req.headers.host || '').toLowerCase();
+    if (host.startsWith('www.')) {
+      res.writeHead(301, { Location: SITE_URL + req.url });
+      res.end();
+      return;
+    }
+    if (req.headers['x-forwarded-proto'] === 'http' && !host.startsWith('localhost')) {
+      res.writeHead(301, { Location: SITE_URL + req.url });
+      res.end();
+      return;
+    }
+
+    if (p === '/robots.txt') return serveRobots(req, res);
+    if (p === '/sitemap.xml') return await serveSitemap(req, res);
+
     if (p.startsWith('/api/')) {
       return await handleApi(req, res, urlObj);
     }
 
-    // App detail pretty URL: /app/:slug
+    // App detail pretty URL: /app/:slug (server-side SEO meta)
     if (p.startsWith('/app/')) {
+      const slug = decodeURIComponent(p.replace(/^\/app\//, '').replace(/\/$/, ''));
+      if (slug && !slug.includes('/')) return await serveAppPage(req, res, slug);
       return serveStatic(req, res, '/app.html');
     }
 
