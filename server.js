@@ -85,6 +85,20 @@ function getDeviceId(req, bodyDeviceId) {
   return 'ua-' + crypto.createHash('sha256').update(ua).digest('hex').slice(0, 32);
 }
 
+function dhakaDay(offsetDays) {
+  const d = new Date(Date.now() + 6 * 3600 * 1000 + (offsetDays || 0) * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+async function recordVisit(req) {
+  try {
+    const ua = String(req.headers['user-agent'] || '');
+    if (/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram/i.test(ua)) return;
+    const visitor = crypto.createHash('sha256').update(getClientIp(req) + '|' + ua).digest('hex').slice(0, 32);
+    await db.run(`INSERT INTO visits (day, visitor, views) VALUES (?, ?, 1)
+      ON CONFLICT (day, visitor) DO UPDATE SET views = visits.views + 1`, [dhakaDay(0), visitor]);
+  } catch (e) { console.error('visit', e.message); }
+}
+
 async function getSession(req) {
   const cookies = parseCookies(req);
   const sid = cookies.sid;
@@ -571,7 +585,14 @@ async function handleApi(req, res, urlObj) {
     const totalDownloads = (await db.get('SELECT COALESCE(SUM(download_count),0) as c FROM apps')).c;
     const totalSections = (await db.get('SELECT COUNT(*) as c FROM sections')).c;
     const recent = await db.all(`SELECT name, slug, download_count, created_at FROM apps ORDER BY created_at DESC LIMIT 5`);
-    return json(res, 200, { totalApps, totalDownloads, totalSections, recent });
+    let visitorsToday = 0, visitorsWeek = 0, visitorsTotal = 0, viewsToday = 0;
+    try {
+      visitorsToday = (await db.get('SELECT COUNT(*) as c FROM visits WHERE day = ?', [dhakaDay(0)])).c;
+      viewsToday = (await db.get('SELECT COALESCE(SUM(views),0) as c FROM visits WHERE day = ?', [dhakaDay(0)])).c;
+      visitorsWeek = (await db.get('SELECT COUNT(*) as c FROM visits WHERE day >= ?', [dhakaDay(-6)])).c;
+      visitorsTotal = (await db.get('SELECT COUNT(*) as c FROM visits')).c;
+    } catch (e) {}
+    return json(res, 200, { totalApps, totalDownloads, totalSections, recent, visitorsToday, viewsToday, visitorsWeek, visitorsTotal });
   }
 
   // ---- Admin: sections ----
@@ -925,6 +946,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       return await handleApi(req, res, urlObj);
     }
+
+    if (req.method === 'GET' && (p === '/' || p.startsWith('/app/'))) recordVisit(req);
 
     // App detail pretty URL: /app/:slug (server-side SEO meta)
     if (p.startsWith('/app/')) {

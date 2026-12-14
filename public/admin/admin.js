@@ -90,6 +90,9 @@ async function loadDashboard() {
     document.getElementById('statApps').textContent = Number(data.totalApps || 0).toLocaleString('bn-BD');
     document.getElementById('statDownloads').textContent = Number(data.totalDownloads || 0).toLocaleString('bn-BD');
     document.getElementById('statSections').textContent = Number(data.totalSections || 0).toLocaleString('bn-BD');
+    const vt = document.getElementById('statVisitorsToday'); if (vt) vt.textContent = Number(data.visitorsToday || 0).toLocaleString('bn-BD');
+    const vw = document.getElementById('statVisitorsWeek'); if (vw) vw.textContent = Number(data.visitorsWeek || 0).toLocaleString('bn-BD');
+    const vall = document.getElementById('statVisitorsTotal'); if (vall) vall.textContent = Number(data.visitorsTotal || 0).toLocaleString('bn-BD');
     const body = document.getElementById('recentAppsBody');
     const rows = data.recent || [];
     if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="muted">No apps yet.</td></tr>'; return; }

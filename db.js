@@ -116,6 +116,9 @@ async function initSchema() {
       visible INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT '')`,
     // Upload করা সব file (icon, image, banner, APK) database-এ থাকে,
     // তাই Render restart হলেও মুছে যায় না।
+    `CREATE TABLE IF NOT EXISTS visits (
+      day TEXT NOT NULL, visitor TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, visitor))`,
     `CREATE TABLE IF NOT EXISTS files (
       path TEXT PRIMARY KEY, content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
       data ${blobCol} NOT NULL, created_at TEXT NOT NULL DEFAULT '')`,
