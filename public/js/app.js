@@ -68,5 +68,9 @@ async function loadApp() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Page already server-rendered with real content: keep it as-is
+  // (prevents an empty/error state if the API is slow, which Google
+  //  can misread as a soft 404).
+  if (document.querySelector('.detail-name')) return;
   loadApp();
 });
