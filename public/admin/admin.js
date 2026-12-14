@@ -1,4 +1,16 @@
-﻿function esc(s) {
+﻿
+// দুইবার click করে confirm (browser popup নয়): প্রথম click-এ বাটন "Sure?" হবে, আবার click করলেই delete হবে।
+function armConfirm(btn) {
+  if (!btn) return true;
+  if (btn.dataset.armed === '1') return true;
+  btn.dataset.armed = '1';
+  const old = btn.textContent;
+  btn.textContent = 'Sure? Click again';
+  setTimeout(() => { btn.dataset.armed = ''; btn.textContent = old; }, 4000);
+  return false;
+}
+
+function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 function fmtDate(s) {
@@ -155,8 +167,8 @@ async function saveSection(e) {
   }
 }
 
-async function deleteSection(id) {
-  if (!confirm('Delete this section? Apps in this section will remain (without a section).')) return;
+async function deleteSection(id, btn) {
+  if (!armConfirm(btn)) return;
   try { await api('/api/admin/sections/' + id, { method:'DELETE' }); loadSections(); loadDashboard(); }
   catch (e) { alert(e.message); }
 }
@@ -277,10 +289,10 @@ async function saveApp(e) {
   }
 }
 
-async function deleteApp(id) {
+async function deleteApp(id, btn) {
   const app = appsCache.find(a => String(a.id) === String(id));
   const name = app ? app.name : 'this app';
-  if (!confirm(`Delete "${name}"? Its files will also be removed.`)) return;
+  if (!armConfirm(btn)) return;
   try { await api('/api/admin/apps/' + id, { method:'DELETE' }); loadApps(); loadDashboard(); }
   catch (e) { alert(e.message); }
 }
@@ -336,8 +348,8 @@ async function saveNotice(e) {
     loadNotices();
   } catch (e2) { err.textContent = e2.message; err.style.display='block'; }
 }
-async function deleteNotice(id) {
-  if (!confirm('Delete this notice?')) return;
+async function deleteNotice(id, btn) {
+  if (!armConfirm(btn)) return;
   try { await api('/api/admin/notices/' + id, { method:'DELETE' }); loadNotices(); } catch(e){ alert(e.message); }
 }
 
@@ -360,7 +372,7 @@ async function loadBanner() {
           ${b.link_url ? `<div class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Link: ${b.link_url}</div>` : ''}
         </div>
         <button class="btn" onclick="toggleBanner(${b.id}, ${b.visible ? 0 : 1})">${b.visible ? 'Hide' : 'Show'}</button>
-        <button class="btn" onclick="deleteBanner(${b.id})">Delete</button>
+        <button class="btn" onclick="deleteBanner(${b.id}, this)">Delete</button>
       </div>`).join('');
   } catch(e) { msg.textContent = e.message; msg.style.display='block'; }
 }
@@ -368,8 +380,8 @@ async function toggleBanner(id, visible) {
   try { await api('/api/admin/banners/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({visible}) }); loadBanner(); }
   catch(e){ alert(e.message); }
 }
-async function deleteBanner(id) {
-  if (!confirm('Delete this banner?')) return;
+async function deleteBanner(id, btn) {
+  if (!armConfirm(btn)) return;
   try { await api('/api/admin/banners/' + id, { method:'DELETE' }); loadBanner(); } catch(e){ alert(e.message); }
 }
 async function saveBanner(e) {
@@ -415,8 +427,8 @@ async function loadBans() {
     body.innerHTML = `<tr><td colspan="5" class="muted">Could not load: ${esc(e.message)}</td></tr>`;
   }
 }
-async function unban(id) {
-  if (!confirm('Unban this device/IP?')) return;
+async function unban(id, btn) {
+  if (!armConfirm(btn)) return;
   try { await api('/api/admin/bans/' + id, { method:'DELETE' }); loadBans(); }
   catch (e) { alert(e.message); }
 }
@@ -503,7 +515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const s = sectionsCache.find(x => String(x.id) === String(edit.dataset.editSection));
       if (s) openSectionModal(s);
     }
-    if (del) deleteSection(del.dataset.delSection);
+    if (del) deleteSection(del.dataset.delSection, del);
   });
 
   // Apps
@@ -519,14 +531,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       const a = appsCache.find(x => String(x.id) === String(edit.dataset.editApp));
       if (a) openAppModal(a);
     }
-    if (del) deleteApp(del.dataset.delApp);
+    if (del) deleteApp(del.dataset.delApp, del);
   });
 
   // Bans
   document.getElementById('refreshBansBtn').addEventListener('click', loadBans);
   document.getElementById('bansBody').addEventListener('click', (e) => {
     const u = e.target.closest('[data-unban]');
-    if (u) unban(u.dataset.unban);
+    if (u) unban(u.dataset.unban, u);
   });
 
   // Notices
@@ -536,7 +548,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const edit = e.target.closest('[data-edit-notice]');
     const del = e.target.closest('[data-del-notice]');
     if (edit) { const n = noticesCache.find(x => String(x.id) === String(edit.dataset.editNotice)); if (n) openNoticeModal(n); }
-    if (del) deleteNotice(del.dataset.delNotice);
+    if (del) deleteNotice(del.dataset.delNotice, del);
   });
 
   // Banner

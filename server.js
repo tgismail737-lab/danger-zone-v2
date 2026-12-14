@@ -917,6 +917,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (p === '/api/health') return json(res, 200, { ok: true, db: db.usePg ? 'postgres' : 'sqlite' });
     if (p === '/robots.txt') return serveRobots(req, res);
     if (p === '/sitemap.xml') return await serveSitemap(req, res);
 
