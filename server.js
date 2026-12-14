@@ -425,10 +425,30 @@ async function serveAppPage(req, res, slug) {
     imageUrl ? `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">` : '',
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
   ].filter(Boolean).join('\n  ');
+  const iconPath = a.image_file || a.icon_file || '';
+  const detailHtml = `<div class="detail-card">
+      <div class="detail-media">${iconPath ? `<img class="detail-image" src="${escapeHtml(iconPath)}" alt="${escapeHtml(a.name)}">` : ''}</div>
+      <div class="detail-info">
+        <h1 class="detail-name">${escapeHtml(a.name)}</h1>
+        <p class="detail-desc">${escapeHtml(a.description || '')}</p>
+        <ul class="detail-meta">
+          <li><b>Version:</b> ${escapeHtml(a.version || 'Latest')}</li>
+          <li><b>Size:</b> ${a.size_mb ? escapeHtml(a.size_mb) + ' MB' : 'N/A'}</li>
+          <li><b>Downloads:</b> ${Number(a.download_count || 0)}</li>
+          ${a.section_name ? `<li><b>Section:</b> ${escapeHtml(a.section_name)}</li>` : ''}
+        </ul>
+        <div class="detail-actions">
+          <a class="download-btn" href="/api/download/${encodeURIComponent(a.slug)}">ডাউনলোড করুন</a>
+          <div class="download-note">বাটনে চাপ দিলেই সরাসরি ডাউনলোড শুরু হবে, অন্য কোনো ঝামেলা নেই।</div>
+        </div>
+      </div>
+    </div>`;
   const body = template
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escapeHtml(description)}">`)
-    .replace('</head>', `  ${headExtra}\n</head>`);
+    .replace('</head>', `  ${headExtra}\n</head>`)
+    .replace('<span id="crumbName">App</span>', `<span id="crumbName">${escapeHtml(a.name)}</span>`)
+    .replace('<div class="state-box">Loading...</div>', detailHtml);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache' });
   if (req.method === 'HEAD') { res.end(); return; }
   res.end(body);
