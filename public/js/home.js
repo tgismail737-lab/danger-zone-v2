@@ -1,4 +1,4 @@
-﻿function esc(s) {
+function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
 }
 
@@ -12,12 +12,15 @@ function iconHtml(app) {
 
 function appCard(app) {
   return `
-    <a class="app-card" href="/app/${encodeURIComponent(app.slug)}" title="${esc(app.name)}">
-      <div class="app-icon-wrap">
-        ${iconHtml(app)}
-      </div>
-      <div class="app-name">${esc(app.name)}</div>
-    </a>
+    <div class="app-card">
+      <a class="app-card-main" href="/app/${encodeURIComponent(app.slug)}" title="${esc(app.name)}">
+        <div class="app-icon-wrap">
+          ${iconHtml(app)}
+        </div>
+        <div class="app-name">${esc(app.name)}</div>
+      </a>
+      <a class="app-download-btn" href="/api/download/${encodeURIComponent(app.slug)}" aria-label="Download ${esc(app.name)}">&#11015; Download</a>
+    </div>
   `;
 }
 

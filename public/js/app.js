@@ -1,4 +1,4 @@
-﻿function esc(s) {
+function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
@@ -34,9 +34,9 @@ function renderApp(app) {
         </ul>
         <div class="detail-actions">
           <a class="download-btn" id="downloadBtn" href="/api/download/${encodeURIComponent(app.slug)}">
-            <span aria-hidden="true">&#11015;</span> Download
+            <span aria-hidden="true">&#11015;</span> ডাউনলোড করুন
           </a>
-          <div class="download-note">Click the button to start the APK download.</div>
+          <div class="download-note">বাটনে চাপ দিলেই সরাসরি ডাউনলোড শুরু হবে, অন্য কোনো ঝামেলা নেই।</div>
         </div>
       </div>
     </div>

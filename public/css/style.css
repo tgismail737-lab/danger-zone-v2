@@ -1,4 +1,4 @@
-﻿:root{
+:root{
   --bg:#eef3f9;
   --bg2:#f8fbff;
   --card:#ffffff;
@@ -164,3 +164,7 @@ img{display:block;max-width:100%}
   .app-name{font-size:11px;margin-top:6px;min-height:2.3em}
   .download-btn{width:100%;justify-content:center}
 }
+
+.app-card-main{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.app-download-btn{margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--brand);color:#fff;border-radius:12px;padding:10px 8px;font-size:14px;font-weight:700;text-align:center;transition:background .15s ease, transform .1s ease}
+.app-download-btn:hover{background:var(--brand-dark);transform:translateY(-1px)}

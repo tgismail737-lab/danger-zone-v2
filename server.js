@@ -484,7 +484,10 @@ async function handleApi(req, res, urlObj) {
     await db.run(`UPDATE apps SET download_count = download_count + 1 WHERE id = ?`, [a.id]);
     // বাইরের link হলে সেখানে পাঠিয়ে দাও (বড় APK-র জন্য)
     if (/^https?:\/\//i.test(a.apk_file)) {
-      res.writeHead(302, { Location: a.apk_file, 'Cache-Control': 'no-store' });
+      // Google Drive share link হলে সরাসরি download link-এ বদলে দাও (মাঝে কোনো page নয়)
+      const drive = a.apk_file.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([A-Za-z0-9_-]+)/);
+      const target = drive ? `https://drive.google.com/uc?export=download&id=${drive[1]}` : a.apk_file;
+      res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
       res.end();
       return;
     }
