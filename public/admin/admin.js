@@ -220,6 +220,7 @@ function openAppModal(app) {
   document.getElementById('appIcon').value = '';
   document.getElementById('appImage').value = '';
   document.getElementById('appApk').value = '';
+  document.getElementById('appApkUrl').value = app && /^https?:\/\//i.test(app.apk_file || '') ? app.apk_file : '';
   document.getElementById('appIconHint').textContent = app && app.icon_file ? 'Current: ' + app.icon_file.split('/').pop() : '';
   document.getElementById('appImageHint').textContent = app && app.image_file ? 'Current: ' + app.image_file.split('/').pop() : '';
   document.getElementById('appApkHint').textContent = app && app.apk_file ? 'Current APK: ' + app.apk_file.split('/').pop() + ' (upload a new one to replace)' : 'Only .apk files. Large files may take a while to upload.';
@@ -253,6 +254,8 @@ async function saveApp(e) {
   if (icon) fd.append('icon', icon);
   if (image) fd.append('image', image);
   if (apk) fd.append('apk', apk);
+  const apkUrl = document.getElementById('appApkUrl').value.trim();
+  if (apkUrl) fd.append('apk_url', apkUrl);
 
   btn.disabled = true;
   btn.textContent = 'Saving...';

@@ -725,6 +725,9 @@ async function handleApi(req, res, urlObj) {
       apkUrl = newUrl;
       if (!fields.size_mb) sizeMb = (files.apk.data.length / (1024 * 1024)).toFixed(2);
     }
+    if (!(files.apk && files.apk.filename) && fields.apk_url && /^https?:\/\//i.test(String(fields.apk_url).trim())) {
+      apkUrl = String(fields.apk_url).trim();
+    }
     // explicit remove flags
     if (fields.remove_icon === '1') { await removeUploadFile(iconUrl); iconUrl = ''; }
     if (fields.remove_image === '1') { await removeUploadFile(imageUrl); imageUrl = ''; }
