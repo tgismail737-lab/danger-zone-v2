@@ -1,0 +1,353 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - Danger Zone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <div id="appRoot">
+    <!-- Login view -->
+    <div id="loginView" class="login-wrap" style="display:none">
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="brand-logo">D</div>
+          <h1>Admin Panel</h1>
+          <p>Sign in to manage Danger Zone</p>
+        </div>
+        <form id="loginForm" class="form-stack">
+          <label class="field">
+            <span>Username</span>
+            <input type="text" id="loginUsername" name="username" autocomplete="username" required>
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" id="loginPassword" name="password" autocomplete="current-password" required>
+          </label>
+          <div id="loginError" class="form-error" style="display:none"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Login</button>
+        </form>
+        <p class="login-note">Maximum 5 failed password attempts are allowed.</p>
+      </div>
+    </div>
+
+    <!-- Admin shell -->
+    <div id="adminShell" class="shell" style="display:none">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-logo sm">D</div>
+          <div>
+            <div class="sidebar-title">Danger Zone</div>
+            <div class="sidebar-sub">Admin Panel</div>
+          </div>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-view="dashboard">Dashboard</button>
+          <button class="nav-item" data-view="sections">Sections</button>
+          <button class="nav-item" data-view="apps">Apps</button>
+          <button class="nav-item" data-view="notices">Notices</button>
+          <button class="nav-item" data-view="banner">Banner</button>
+          <button class="nav-item" data-view="bans">Ban List</button>
+          <button class="nav-item" data-view="password">Password</button>
+        </nav>
+        <div class="sidebar-foot">
+          <div class="signed-as">Signed in as <b id="adminUsername">-</b></div>
+          <button class="btn btn-ghost btn-block" id="logoutBtn">Logout</button>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobileMenuBtn" aria-label="Menu">&#9776;</button>
+          <h2 id="pageTitle">Dashboard</h2>
+          <a class="btn btn-ghost" href="/" target="_blank">View Site</a>
+        </header>
+
+        <div class="content">
+          <!-- Dashboard -->
+          <section id="view-dashboard" class="view">
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-label">Total Apps</div>
+                <div class="stat-value" id="statApps">0</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Total Downloads</div>
+                <div class="stat-value" id="statDownloads">0</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Total Sections</div>
+                <div class="stat-value" id="statSections">0</div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Recent Apps</h3>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Name</th><th>Slug</th><th>Downloads</th><th>Date</th></tr></thead>
+                  <tbody id="recentAppsBody"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Sections -->
+          <section id="view-sections" class="view" style="display:none">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Sections</h3>
+                <button class="btn btn-primary" id="addSectionBtn">+ New Section</button>
+              </div>
+              <p class="panel-hint">Sections are optional. A section with no visible apps will not be shown on the site.</p>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Order</th><th>Name</th><th>Apps</th><th>Visible</th><th>Actions</th></tr></thead>
+                  <tbody id="sectionsBody"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Apps -->
+          <section id="view-apps" class="view" style="display:none">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Apps</h3>
+                <button class="btn btn-primary" id="addAppBtn">+ New App</button>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>App</th><th>Section</th><th>Version</th><th>Size</th><th>Downloads</th><th>Status</th><th>Actions</th></tr></thead>
+                  <tbody id="appsBody"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Notices -->
+          <section id="view-notices" class="view" style="display:none">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Notices</h3>
+                <button class="btn btn-primary" id="addNoticeBtn">+ New Notice</button>
+              </div>
+              <p class="panel-hint">Notices appear in the bar under the header. Multiple notices will scroll one after another and loop.</p>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Order</th><th>Text</th><th>Visible</th><th>Actions</th></tr></thead>
+                  <tbody id="noticesBody"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Banner -->
+          <section id="view-banner" class="view" style="display:none">
+            <div class="panel panel-narrow" style="max-width:760px;">
+              <div class="panel-head"><h3>Banners (একাধিক)</h3></div>
+              <div id="bannerList" style="padding:14px 20px"></div>
+              <form id="bannerForm" class="form-stack" style="padding:18px 20px 24px" enctype="multipart/form-data">
+                <label class="field"><span>Banner Type</span>
+                  <select id="bannerType"><option value="image">Image (ছবি)</option><option value="video">Video (ভিডিও)</option></select>
+                </label>
+                <label class="field"><span>File Upload (ছবি, অথবা ছোট MP4/WebM video max 20MB)</span>
+                  <input type="file" id="bannerImageInput" accept="image/*,video/mp4,video/webm">
+                  <small class="field-hint">বড় video হলে upload না করে নিচে YouTube/video link দিন।</small>
+                </label>
+                <label class="field"><span>অথবা Media Link (YouTube / MP4 / ছবির link)</span>
+                  <input type="text" id="bannerMediaUrl" placeholder="https://youtube.com/watch?v=...">
+                </label>
+                <label class="field"><span>Click Link (optional)</span>
+                  <input type="text" id="bannerLinkInput" placeholder="https://... or leave empty">
+                </label>
+                <label class="field"><span>Sort Order</span>
+                  <input type="number" id="bannerSort" value="0">
+                </label>
+                <div id="bannerMsg" class="form-error" style="display:none"></div>
+                <div class="form-actions" style="justify-content:flex-start">
+                  <button type="submit" class="btn btn-primary" id="bannerSaveBtn">Add Banner</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- Bans -->
+          <section id="view-bans" class="view" style="display:none">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Banned Devices / IPs</h3>
+                <button class="btn btn-ghost" id="refreshBansBtn">Refresh</button>
+              </div>
+              <p class="panel-hint">After 5 failed password attempts, the device/IP is banned automatically. You can unban from here.</p>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>IP</th><th>Device ID</th><th>Reason</th><th>Date</th><th>Action</th></tr></thead>
+                  <tbody id="bansBody"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Password -->
+          <section id="view-password" class="view" style="display:none">
+            <div class="panel panel-narrow">
+              <div class="panel-head">
+                <h3>Change Password</h3>
+              </div>
+              <form id="passwordForm" class="form-stack" style="padding:16px 20px 24px">
+                <label class="field">
+                  <span>Current Password</span>
+                  <input type="password" id="currentPassword" required>
+                </label>
+                <label class="field">
+                  <span>New Password (min 6 characters)</span>
+                  <input type="password" id="newPassword" minlength="6" required>
+                </label>
+                <label class="field">
+                  <span>Confirm New Password</span>
+                  <input type="password" id="confirmPassword" minlength="6" required>
+                </label>
+                <div id="passwordMsg" class="form-error" style="display:none"></div>
+                <button type="submit" class="btn btn-primary">Update Password</button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notice modal -->
+  <div class="modal" id="noticeModal" style="display:none">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="noticeModalTitle">New Notice</h3>
+        <button class="modal-close" data-close="noticeModal">&times;</button>
+      </div>
+      <form id="noticeForm" class="form-stack" style="padding:18px 20px 22px">
+        <input type="hidden" id="noticeId">
+        <label class="field">
+          <span>Notice Text</span>
+          <textarea id="noticeText" rows="3" required placeholder="Write notice text..."></textarea>
+        </label>
+        <label class="field">
+          <span>Sort Order</span>
+          <input type="number" id="noticeOrder" value="0">
+        </label>
+        <label class="field check">
+          <input type="checkbox" id="noticeVisible" checked>
+          <span>Show on site</span>
+        </label>
+        <div id="noticeFormError" class="form-error" style="display:none"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="noticeModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Section modal -->
+  <div class="modal" id="sectionModal" style="display:none">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="sectionModalTitle">New Section</h3>
+        <button class="modal-close" data-close="sectionModal">&times;</button>
+      </div>
+      <form id="sectionForm" class="form-stack" style="padding:18px 20px 22px">
+        <input type="hidden" id="sectionId">
+        <label class="field">
+          <span>Section Name (optional)</span>
+          <input type="text" id="sectionName" placeholder="Write section name">
+          <small class="field-hint">Leave empty if you don't want a section title. Apps with no section title will appear next to the previous section's apps.</small>
+        </label>
+        <label class="field">
+          <span>Sort Order</span>
+          <input type="number" id="sectionOrder" value="0">
+        </label>
+        <label class="field check">
+          <input type="checkbox" id="sectionVisible" checked>
+          <span>Show on site</span>
+        </label>
+        <div id="sectionFormError" class="form-error" style="display:none"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="sectionModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- App modal -->
+  <div class="modal" id="appModal" style="display:none">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="appModalTitle">New App</h3>
+        <button class="modal-close" data-close="appModal">&times;</button>
+      </div>
+      <form id="appForm" class="form-stack" style="padding:18px 20px 22px" enctype="multipart/form-data">
+        <input type="hidden" id="appId">
+        <div class="form-grid">
+          <label class="field">
+            <span>App Name *</span>
+            <input type="text" id="appName" required placeholder="App name">
+          </label>
+          <label class="field">
+            <span>Section</span>
+            <input type="text" id="appSectionName" placeholder="Write section name (optional)">
+            <small class="field-hint">Leave empty to keep this app in the same flow as the previous section's apps.</small>
+          </label>
+        </div>
+        <label class="field">
+          <span>Description</span>
+          <textarea id="appDescription" rows="4" placeholder="App description..."></textarea>
+        </label>
+        <div class="form-grid">
+          <label class="field">
+            <span>Version</span>
+            <input type="text" id="appVersion" placeholder="e.g. 1.0.0">
+          </label>
+          <label class="field">
+            <span>Size (MB)</span>
+            <input type="text" id="appSize" placeholder="e.g. 25.4">
+          </label>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>App Icon (image)</span>
+            <input type="file" id="appIcon" accept="image/*">
+            <small class="field-hint" id="appIconHint"></small>
+          </label>
+          <label class="field">
+            <span>App Image (optional)</span>
+            <input type="file" id="appImage" accept="image/*">
+            <small class="field-hint" id="appImageHint"></small>
+          </label>
+        </div>
+        <label class="field">
+          <span>APK File</span>
+          <input type="file" id="appApk" accept=".apk,application/vnd.android.package-archive">
+          <small class="field-hint" id="appApkHint">Only .apk files. Large files may take a while to upload.</small>
+        </label>
+        <label class="field check">
+          <input type="checkbox" id="appVisible" checked>
+          <span>Show on site</span>
+        </label>
+        <div id="appFormError" class="form-error" style="display:none"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close="appModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="appSaveBtn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

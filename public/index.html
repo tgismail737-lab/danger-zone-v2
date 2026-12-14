@@ -1,0 +1,55 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Danger Zone</title>
+  <meta name="description" content="Danger Zone">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Home">
+        <div class="brand-name">Danger <span>Zone</span></div>
+      </a>
+    </div>
+  </header>
+
+  <div class="notice-bar" id="noticeBar" style="display:none">
+    <div class="container notice-inner">
+      <span class="notice-label">Notice</span>
+      <div class="notice-track" aria-label="Notices">
+        <div class="notice-marquee" id="noticeMarquee"></div>
+      </div>
+    </div>
+  </div>
+
+  <main class="home-main">
+    <div class="container banner-wrap" id="bannerWrap" style="display:none">
+      <a id="bannerLink" class="banner-link" href="#" aria-label="Banner">
+        <img id="bannerImage" class="banner-image" src="" alt="Banner">
+      </a>
+      <div id="bannerStatic" class="banner-link" style="display:none">
+        <img id="bannerImageStatic" class="banner-image" src="" alt="Banner">
+      </div>
+    </div>
+
+    <div class="container search-area">
+      <label class="search-box search-box-large" for="searchInput">
+        <span class="search-icon" aria-hidden="true">&#128269;</span>
+        <input id="searchInput" type="search" placeholder="Search apps..." autocomplete="off">
+      </label>
+    </div>
+
+    <div class="container sections" id="sectionsContainer">
+      <div class="state-box" id="loadingState">Loading...</div>
+    </div>
+  </main>
+
+  <script src="/js/home.js"></script>
+</body>
+</html>

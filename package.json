@@ -1,0 +1,17 @@
+{
+  "name": "app-download-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App download website with admin panel (Node.js + PostgreSQL/SQLite)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}

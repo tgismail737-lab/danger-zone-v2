@@ -1,0 +1,190 @@
+﻿function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+}
+
+function iconHtml(app) {
+  if (app.icon_url) {
+    return `<img class="app-icon" src="${esc(app.icon_url)}" alt="${esc(app.name)}" loading="lazy">`;
+  }
+  const letter = (app.name || "?").trim().charAt(0).toUpperCase() || "?";
+  return `<div class="app-icon placeholder" aria-hidden="true">${esc(letter)}</div>`;
+}
+
+function appCard(app) {
+  return `
+    <a class="app-card" href="/app/${encodeURIComponent(app.slug)}" title="${esc(app.name)}">
+      <div class="app-icon-wrap">
+        ${iconHtml(app)}
+      </div>
+      <div class="app-name">${esc(app.name)}</div>
+    </a>
+  `;
+}
+
+function sectionBlock(section) {
+  const title = (section.name || "").trim();
+  const heading = title ? `<h2 class="section-title">${esc(title)}</h2>` : "";
+  return `
+    <section class="section-block">
+      ${heading}
+      <div class="app-grid">
+        ${section.apps.map(appCard).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderNotices(notices) {
+  const bar = document.getElementById("noticeBar");
+  const mq = document.getElementById("noticeMarquee");
+  const items = (notices || []).map(n => String(n.text || "").trim()).filter(Boolean);
+  if (!items.length) {
+    bar.style.display = "none";
+    mq.innerHTML = "";
+    mq.style.animation = "none";
+    return;
+  }
+  bar.style.display = "block";
+  const group = items.map(t => `<span class="notice-item">${esc(t)}</span>`).join('<span class="notice-sep" aria-hidden="true"> &nbsp;&bull;&nbsp; </span>');
+  // two copies for seamless loop
+  mq.innerHTML = `<span class="notice-copy">${group}</span><span class="notice-copy" aria-hidden="true">${group}</span>`;
+  // adjust duration based on content length
+  const duration = Math.max(14, Math.min(60, items.join(" ").length * 0.22));
+  mq.style.animationDuration = duration + "s";
+}
+
+function youtubeEmbed(url) {
+  const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  return m ? "https://www.youtube.com/embed/" + m[1] + "?autoplay=1&mute=1&loop=1&playlist=" + m[1] : "";
+}
+let bannerTimer = null;
+function renderBanner(banner, banners) {
+  const wrap = document.getElementById("bannerWrap");
+  let items = Array.isArray(banners) && banners.length ? banners.slice() : [];
+  if (!items.length && banner && banner.image_url) items = [{ type: "image", media_url: banner.image_url, link_url: banner.link_url || "" }];
+  if (!items.length) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  let idx = 0;
+  function show() {
+    const b = items[idx % items.length];
+    const href = b.link_url ? String(b.link_url).trim() : "";
+    let media = "";
+    if (b.type === "video") {
+      const yt = youtubeEmbed(b.media_url);
+      if (yt) media = `<iframe src="${yt}" style="width:100%;height:100%;border:0;display:block" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      else media = `<video src="${esc(b.media_url)}" style="width:100%;height:100%;object-fit:cover;display:block" autoplay muted loop playsinline></video>`;
+    } else {
+      media = `<img class="banner-image" src="${esc(b.media_url)}" alt="Banner">`;
+    }
+    wrap.innerHTML = href && b.type !== "video"
+      ? `<a class="banner-link" href="${esc(href)}" ${/^https?:\/\//i.test(href) ? 'target="_blank" rel="noopener"' : ""}>${media}</a>`
+      : `<div class="banner-link">${media}</div>`;
+    idx++;
+  }
+  show();
+  if (bannerTimer) clearInterval(bannerTimer);
+  if (items.length > 1) bannerTimer = setInterval(show, 5000);
+}
+
+function mergeSections(sections) {
+  const out = [];
+  for (const s of (sections || [])) {
+    const name = String(s.name || "").trim();
+    const apps = (s.apps || []).slice();
+    if (!apps.length) continue;
+    if (!name && out.length > 0) {
+      // No title: merge into previous section so apps sit next to previous apps.
+      out[out.length - 1].apps = out[out.length - 1].apps.concat(apps);
+    } else {
+      out.push({ name, apps });
+    }
+  }
+  return out;
+}
+
+async function loadHome() {
+  const container = document.getElementById("sectionsContainer");
+  try {
+    const res = await fetch("/api/public/home");
+    const data = await res.json();
+    renderNotices(data.notices || []);
+    renderBanner(data.banner || {}, data.banners || []);
+
+    const sections = mergeSections(data.sections || []);
+    const ungrouped = (data.ungrouped || []).slice();
+
+    if (sections.length === 0 && ungrouped.length === 0) {
+      container.innerHTML = `
+        <div class="state-box">
+          <h3>No apps yet</h3>
+          <p>Apps added from the admin panel will appear here.</p>
+        </div>`;
+      return;
+    }
+
+    // Ungrouped apps (no section assigned): if there is already a section, keep them as their own block
+    // only when needed; but they have no title. Merge into last block to keep flow continuous.
+    if (ungrouped.length > 0) {
+      if (sections.length > 0) {
+        sections[sections.length - 1].apps = sections[sections.length - 1].apps.concat(ungrouped);
+      } else {
+        sections.push({ name: "", apps: ungrouped });
+      }
+    }
+
+    const html = sections.map(sectionBlock).join("");
+    container.innerHTML = html;
+  } catch (e) {
+    console.error(e);
+    container.innerHTML = `<div class="state-box"><h3>Could not load</h3><p>Please try again later.</p></div>`;
+  }
+}
+
+async function doSearch(q) {
+  const container = document.getElementById("sectionsContainer");
+  const query = q.trim();
+  if (!query) {
+    loadHome();
+    return;
+  }
+  container.innerHTML = `<div class="state-box">Searching...</div>`;
+  try {
+    const res = await fetch("/api/public/search?q=" + encodeURIComponent(query));
+    const data = await res.json();
+    const apps = data.apps || [];
+    if (apps.length === 0) {
+      container.innerHTML = `
+        <div class="state-box">
+          <h3>No results found</h3>
+          <p>No app found for "${esc(query)}".</p>
+        </div>`;
+      return;
+    }
+    container.innerHTML = `
+      <section class="section-block">
+        <h2 class="section-title">Search results (${apps.length})</h2>
+        <div class="app-grid">
+          ${apps.map(appCard).join("")}
+        </div>
+      </section>`;
+  } catch (e) {
+    console.error(e);
+    container.innerHTML = `<div class="state-box"><h3>Search failed</h3><p>Please try again later.</p></div>`;
+  }
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadHome();
+  const input = document.getElementById("searchInput");
+  if (!input) return;
+  const onSearch = debounce((e) => doSearch(e.target.value), 300);
+  input.addEventListener("input", onSearch);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { input.value = ""; loadHome(); }
+  });
+});

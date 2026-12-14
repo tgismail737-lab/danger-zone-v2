@@ -1,0 +1,833 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { URL } = require('url');
+const db = require('./db');
+
+const ROOT = __dirname;
+const PUBLIC = path.join(ROOT, 'public');
+const UPLOADS = path.join(ROOT, 'uploads');
+const PORT = process.env.PORT || 3000;
+const MAX_UPLOAD = 200 * 1024 * 1024; // 200MB
+const MAX_IMAGE = 10 * 1024 * 1024;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 5;
+
+// ---- helpers ----
+function nowIso() { return new Date().toISOString(); }
+function hashPassword(password, salt) {
+  salt = salt || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${hash}`;
+}
+function verifyPassword(password, stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hash] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const buf = Buffer.from(hash, 'hex');
+  if (buf.length !== derived.length) return false;
+  return crypto.timingSafeEqual(buf, derived);
+}
+function slugify(str) {
+  return String(str || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || ('app-' + Date.now());
+}
+async function uniqueSlug(base, ignoreId) {
+  let slug = slugify(base);
+  let n = 1;
+  while (true) {
+    const row = await db.get('SELECT id FROM apps WHERE slug = ?', [slug]);
+    if (!row || (ignoreId && row.id === ignoreId)) return slug;
+    slug = slugify(base) + '-' + (++n);
+  }
+}
+function json(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+function notFound(res) { json(res, 404, { error: 'Not found' }); }
+function badRequest(res, msg) { json(res, 400, { error: msg || 'Bad request' }); }
+function unauthorized(res) { json(res, 401, { error: 'Unauthorized' }); }
+function forbidden(res, msg) { json(res, 403, { error: msg || 'Forbidden' }); }
+function serverError(res, err) {
+  console.error(err);
+  json(res, 500, { error: 'Server error' });
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  header.split(';').forEach(p => {
+    const i = p.indexOf('=');
+    if (i > -1) out[p.slice(0,i).trim()] = decodeURIComponent(p.slice(i+1).trim());
+  });
+  return out;
+}
+function getClientIp(req) {
+  const xf = req.headers['x-forwarded-for'];
+  if (xf) return String(xf).split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function getDeviceId(req, bodyDeviceId) {
+  // Prefer client-provided stable device id, fall back to UA hash
+  if (bodyDeviceId && typeof bodyDeviceId === 'string' && bodyDeviceId.length >= 8 && bodyDeviceId.length <= 128) {
+    return bodyDeviceId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0,128);
+  }
+  const ua = String(req.headers['user-agent'] || 'unknown');
+  return 'ua-' + crypto.createHash('sha256').update(ua).digest('hex').slice(0, 32);
+}
+
+async function getSession(req) {
+  const cookies = parseCookies(req);
+  const sid = cookies.sid;
+  if (!sid) return null;
+  const row = await db.get(`
+    SELECT s.id, s.admin_id, s.expires_at, a.username
+    FROM sessions s JOIN admins a ON a.id = s.admin_id
+    WHERE s.id = ?
+  `, [sid]);
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    await db.run('DELETE FROM sessions WHERE id = ?', [sid]);
+    return null;
+  }
+  return row;
+}
+async function requireAdmin(req, res) {
+  const s = await getSession(req);
+  if (!s) { unauthorized(res); return null; }
+  return s;
+}
+
+async function readBody(req, limit = MAX_UPLOAD) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) { reject(new Error('Payload too large')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+async function readJson(req, limit = 1024 * 1024) {
+  const buf = await readBody(req, limit);
+  if (!buf.length) return {};
+  try { return JSON.parse(buf.toString('utf8')); }
+  catch { throw new Error('Invalid JSON'); }
+}
+
+function contentTypeFor(file) {
+  const ext = path.extname(file).toLowerCase();
+  const map = {
+    '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
+    '.js':'application/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
+    '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',
+    '.webp':'image/webp', '.svg':'image/svg+xml', '.ico':'image/x-icon',
+    '.apk':'application/vnd.android.package-archive', '.txt':'text/plain; charset=utf-8',
+    '.mp4':'video/mp4', '.webm':'video/webm'
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+function serveStatic(req, res, urlPath) {
+  let rel = urlPath === '/' ? '/index.html' : urlPath;
+  // pretty routes
+  if (rel === '/admin' || rel === '/admin/') rel = '/admin/index.html';
+  const filePath = path.join(PUBLIC, path.normalize(rel));
+  if (!filePath.startsWith(PUBLIC)) { notFound(res); return; }
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) { notFound(res); return; }
+    const ct = contentTypeFor(filePath);
+    res.writeHead(200, { 'Content-Type': ct, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
+async function serveUpload(req, res, urlPath) {
+  // /uploads/icons/xxx.png — file database-এ থাকে (Render restart-এ মুছে না)
+  const row = await db.get('SELECT content_type, data FROM files WHERE path = ?', [urlPath]);
+  if (row) {
+    const buf = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+    res.writeHead(200, { 'Content-Type': row.content_type || contentTypeFor(urlPath), 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
+    if (req.method === 'HEAD') { res.end(); return; }
+    res.end(buf);
+    return;
+  }
+  // পুরনো disk file থাকলে সেখান থেকে (local পুরনো data-র জন্য)
+  const rel = urlPath.replace(/^\/uploads\//, '');
+  const filePath = path.join(UPLOADS, path.normalize(rel));
+  if (!filePath.startsWith(UPLOADS)) { notFound(res); return; }
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) { notFound(res); return; }
+    res.writeHead(200, { 'Content-Type': contentTypeFor(filePath), 'Content-Length': st.size, 'Cache-Control': 'public, max-age=86400' });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
+// ---- multipart parser (simple, for single-request uploads) ----
+function parseMultipart(req, bodyBuf) {
+  const ct = req.headers['content-type'] || '';
+  const m = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!m) throw new Error('Invalid multipart content-type');
+  const boundary = Buffer.from('--' + (m[1] || m[2]));
+  const endBoundary = Buffer.from('--' + (m[1] || m[2]) + '--');
+  const fields = {};
+  const files = {};
+
+  // split by boundary
+  let pos = 0;
+  function indexOf(buf, needle, start) { return buf.indexOf(needle, start); }
+  pos = indexOf(bodyBuf, boundary, pos);
+  if (pos === -1) return { fields, files };
+  pos += boundary.length;
+
+  while (pos < bodyBuf.length) {
+    // skip CRLF after boundary
+    if (bodyBuf[pos] === 13 && bodyBuf[pos+1] === 10) pos += 2;
+    // check end
+    if (bodyBuf[pos-2] === 45 && bodyBuf[pos-1] === 45) break; // already at --
+    // find next boundary
+    let next = indexOf(bodyBuf, boundary, pos);
+    if (next === -1) break;
+    // part is between pos and next-2 (strip trailing CRLF)
+    let part = bodyBuf.slice(pos, next - 2);
+    // split headers/body
+    const headerEnd = indexOf(part, Buffer.from('\r\n\r\n'), 0);
+    if (headerEnd === -1) { pos = next + boundary.length; continue; }
+    const headerStr = part.slice(0, headerEnd).toString('utf8');
+    const data = part.slice(headerEnd + 4);
+    const nameM = headerStr.match(/name="([^"]+)"/);
+    const fileM = headerStr.match(/filename="([^"]*)"/);
+    const name = nameM ? nameM[1] : '';
+    if (fileM && fileM[1]) {
+      const filename = fileM[1];
+      const typeM = headerStr.match(/Content-Type:\s*([^\r\n]+)/i);
+      files[name] = { filename, contentType: typeM ? typeM[1].trim() : 'application/octet-stream', data };
+    } else {
+      fields[name] = data.toString('utf8');
+    }
+    // move past boundary
+    pos = next + boundary.length;
+    // if next is -- (end) break
+    if (bodyBuf[pos] === 45 && bodyBuf[pos+1] === 45) break;
+  }
+  return { fields, files };
+}
+
+function safeExt(filename, fallback) {
+  const ext = path.extname(filename || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+  const allowed = ['.png','.jpg','.jpeg','.webp','.gif','.svg','.apk','.mp4','.webm'];
+  if (allowed.includes(ext)) return ext;
+  return fallback || '';
+}
+async function saveUpload(file, subdir, prefix) {
+  if (!file || !file.filename || !file.data || !file.data.length) return '';
+  const ext = safeExt(file.filename, '');
+  if (!ext) throw new Error('File type not allowed: ' + file.filename);
+  const name = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+  const urlPath = `/uploads/${subdir}/${name}`;
+  await db.run('INSERT INTO files (path, content_type, data, created_at) VALUES (?, ?, ?, ?)',
+    [urlPath, file.contentType || contentTypeFor(name), file.data, nowIso()]);
+  return urlPath;
+}
+async function removeUploadFile(urlPath) {
+  if (!urlPath || !urlPath.startsWith('/uploads/')) return;
+  try { await db.run('DELETE FROM files WHERE path = ?', [urlPath]); } catch {}
+  const rel = urlPath.replace(/^\/uploads\//, '');
+  const full = path.join(UPLOADS, path.normalize(rel));
+  if (full.startsWith(UPLOADS) && fs.existsSync(full)) {
+    try { fs.unlinkSync(full); } catch {}
+  }
+}
+
+async function ensureDefaultAdmin() {
+  const row = await db.get('SELECT COUNT(*) as c FROM admins');
+  if (row.c === 0) {
+    const username = process.env.ADMIN_USERNAME || 'admin';
+    const password = process.env.ADMIN_PASSWORD || 'admin123';
+    await db.run('INSERT INTO admins (username, password_hash) VALUES (?, ?)', [username, hashPassword(password)]);
+    console.log('Default admin created -> username: ' + username + ' (ADMIN_PASSWORD env না দিলে password: admin123, login করে বদলে নিন)');
+  }
+}
+
+async function cleanExpiredSessions() {
+  await db.run('DELETE FROM sessions WHERE expires_at < ?', [nowIso()]);
+}
+setInterval(cleanExpiredSessions, 60 * 60 * 1000).unref();
+
+async function isBanned(ip, deviceId) {
+  // Block if this exact pair, this IP, or this device is banned (per plan: device & IP permanently banned).
+  return await db.get('SELECT id, reason FROM bans WHERE ip = ? OR device_id = ? LIMIT 1', [ip, deviceId]);
+}
+async function recordFailedAttempt(ip, deviceId) {
+  const row = await db.get('SELECT id, attempts FROM login_attempts WHERE ip = ? AND device_id = ?', [ip, deviceId]);
+  if (row) {
+    const attempts = row.attempts + 1;
+    await db.run('UPDATE login_attempts SET attempts = ?, last_attempt_at = ? WHERE id = ?', [attempts, nowIso(), row.id]);
+    if (attempts >= MAX_LOGIN_ATTEMPTS) {
+      try { await db.run('INSERT INTO bans (ip, device_id, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(ip, device_id) DO NOTHING', [ip, deviceId, 'Too many failed login attempts', nowIso()]); } catch {}
+      try { await db.run('INSERT INTO bans (ip, device_id, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(ip, device_id) DO NOTHING', [ip, 'ip-ban', 'Too many failed login attempts (IP)', nowIso()]); } catch {}
+    }
+    return attempts;
+  } else {
+    // Count prior failures from same IP (prevents bypass by clearing device id)
+    const ipRow = await db.get('SELECT COALESCE(SUM(attempts),0) as total FROM login_attempts WHERE ip = ?', [ip]);
+    const prior = Number(ipRow.total || 0);
+    await db.run('INSERT INTO login_attempts (ip, device_id, attempts, last_attempt_at) VALUES (?, ?, 1, ?)', [ip, deviceId, nowIso()]);
+    const effective = prior + 1;
+    if (effective >= MAX_LOGIN_ATTEMPTS) {
+      try { await db.run('INSERT INTO bans (ip, device_id, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(ip, device_id) DO NOTHING', [ip, deviceId, 'Too many failed login attempts', nowIso()]); } catch {}
+      try { await db.run('INSERT INTO bans (ip, device_id, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(ip, device_id) DO NOTHING', [ip, 'ip-ban', 'Too many failed login attempts (IP)', nowIso()]); } catch {}
+    }
+    return effective;
+  }
+}
+async function clearAttempts(ip, deviceId) {
+  // Clear attempts for this IP on successful login
+  await db.run('DELETE FROM login_attempts WHERE ip = ?', [ip]);
+}
+
+function publicAppRow(a) {
+  return {
+    id: a.id,
+    section_id: a.section_id,
+    section_name: a.section_name || null,
+    name: a.name,
+    slug: a.slug,
+    description: a.description,
+    icon_url: a.icon_file || '',
+    image_url: a.image_file || '',
+    version: a.version || '',
+    size_mb: a.size_mb || '',
+    download_count: a.download_count || 0,
+  };
+}
+
+async function getSetting(key, def='') {
+  const row = await db.get('SELECT value FROM settings WHERE key = ?', [key]);
+  return row ? row.value : def;
+}
+async function setSetting(key, value) {
+  await db.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [key, String(value ?? '')]);
+}
+
+// ---- routing ----
+async function handleApi(req, res, urlObj) {
+  const method = req.method;
+  const p = urlObj.pathname;
+  const ip = getClientIp(req);
+
+  // Public: list sections with visible apps + notices + banner
+  if (method === 'GET' && p === '/api/public/home') {
+    const sections = await db.all(`SELECT id, name, sort_order FROM sections WHERE visible = 1 ORDER BY sort_order ASC, id ASC`);
+    const apps = await db.all(`
+      SELECT a.*, s.name as section_name
+      FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+      WHERE a.visible = 1 AND (a.section_id IS NULL OR s.visible = 1)
+      ORDER BY a.created_at DESC, a.id DESC
+    `);
+    const grouped = sections.map(s => ({
+      id: s.id, name: s.name, sort_order: s.sort_order,
+      apps: apps.filter(a => a.section_id === s.id).map(publicAppRow)
+    })).filter(s => s.apps.length > 0);
+    const noSection = apps.filter(a => !a.section_id).map(publicAppRow);
+    const notices = await db.all(`SELECT id, text FROM notices WHERE visible = 1 ORDER BY sort_order ASC, id ASC`);
+    const banners = await db.all(`SELECT id, type, media_url, link_url, sort_order FROM banners WHERE visible = 1 AND media_url <> '' ORDER BY sort_order ASC, id ASC`);
+    const first = banners[0];
+    const banner = first
+      ? { image_url: first.type === 'image' ? first.media_url : '', link_url: first.link_url || '', type: first.type, media_url: first.media_url }
+      : { image_url: await getSetting('banner_image', ''), link_url: await getSetting('banner_link', '') };
+    return json(res, 200, { sections: grouped, ungrouped: noSection, notices, banner, banners });
+  }
+
+  // Public: search
+  if (method === 'GET' && p === '/api/public/search') {
+    const q = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+    if (!q) return json(res, 200, { apps: [] });
+    const like = `%${q}%`;
+    const rows = await db.all(`
+      SELECT a.*, s.name as section_name
+      FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+      WHERE a.visible = 1 AND (a.section_id IS NULL OR s.visible = 1)
+        AND (LOWER(a.name) LIKE ? OR LOWER(a.description) LIKE ?)
+      ORDER BY a.download_count DESC, a.id DESC LIMIT 100
+    `, [like, like]);
+    return json(res, 200, { apps: rows.map(publicAppRow) });
+  }
+
+  // Public: app detail
+  if (method === 'GET' && p.startsWith('/api/public/apps/')) {
+    const slug = decodeURIComponent(p.split('/').pop());
+    const a = await db.get(`
+      SELECT a.*, s.name as section_name
+      FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+      WHERE a.slug = ? AND a.visible = 1
+    `, [slug]);
+    if (!a) return notFound(res);
+    return json(res, 200, { app: publicAppRow(a) });
+  }
+
+  // Public: download (increments count)
+  if (method === 'GET' && p.startsWith('/api/download/')) {
+    const slug = decodeURIComponent(p.split('/').pop());
+    const a = await db.get(`SELECT id, apk_file, name, visible FROM apps WHERE slug = ?`, [slug]);
+    if (!a || !a.visible || !a.apk_file) return notFound(res);
+    await db.run(`UPDATE apps SET download_count = download_count + 1 WHERE id = ?`, [a.id]);
+    // বাইরের link হলে সেখানে পাঠিয়ে দাও (বড় APK-র জন্য)
+    if (/^https?:\/\//i.test(a.apk_file)) {
+      res.writeHead(302, { Location: a.apk_file, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    const row = await db.get('SELECT data FROM files WHERE path = ?', [a.apk_file]);
+    if (row) {
+      const buf = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Length': buf.length,
+        'Content-Disposition': `attachment; filename="${path.basename(a.apk_file)}"`,
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    // পুরনো disk file (local)
+    const rel = a.apk_file.replace(/^\/uploads\//, '');
+    const filePath = path.join(UPLOADS, path.normalize(rel));
+    if (!filePath.startsWith(UPLOADS) || !fs.existsSync(filePath)) return notFound(res);
+    const st = fs.statSync(filePath);
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Length': st.size,
+      'Content-Disposition': `attachment; filename="${path.basename(filePath)}"`,
+      'Cache-Control': 'no-store'
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  // ---- Admin auth ----
+  if (method === 'POST' && p === '/api/admin/login') {
+    const body = await readJson(req);
+    const username = String(body.username || '').trim();
+    const password = String(body.password || '');
+    const deviceId = getDeviceId(req, body.device_id);
+    if (!username || !password) return badRequest(res, 'Username and password are required');
+
+    const ban = await isBanned(ip, deviceId);
+    if (ban) {
+      return forbidden(res, 'This device/IP is permanently banned due to too many failed login attempts.');
+    }
+
+    const admin = await db.get('SELECT * FROM admins WHERE username = ?', [username]);
+    if (!admin || !verifyPassword(password, admin.password_hash)) {
+      const attempts = await recordFailedAttempt(ip, deviceId);
+      const left = Math.max(0, MAX_LOGIN_ATTEMPTS - attempts);
+      if (attempts >= MAX_LOGIN_ATTEMPTS) {
+        return forbidden(res, 'Too many failed attempts. This device/IP is now permanently banned.');
+      }
+      return json(res, 401, { error: `Invalid credentials. Attempts left: ${left}` });
+    }
+
+    await clearAttempts(ip, deviceId);
+    const sid = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+    await db.run('INSERT INTO sessions (id, admin_id, expires_at, created_at) VALUES (?, ?, ?, ?)', [sid, admin.id, expiresAt, nowIso()]);
+    const cookie = `sid=${encodeURIComponent(sid)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS/1000)}`;
+    res.setHeader('Set-Cookie', cookie);
+    return json(res, 200, { ok: true, username: admin.username });
+  }
+
+  if (method === 'POST' && p === '/api/admin/logout') {
+    const cookies = parseCookies(req);
+    if (cookies.sid) await db.run('DELETE FROM sessions WHERE id = ?', [cookies.sid]);
+    res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    return json(res, 200, { ok: true });
+  }
+
+  if (method === 'GET' && p === '/api/admin/me') {
+    const s = await getSession(req);
+    if (!s) return json(res, 200, { authenticated: false });
+    return json(res, 200, { authenticated: true, username: s.username });
+  }
+
+  // ---- Admin: stats ----
+  if (method === 'GET' && p === '/api/admin/stats') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const totalApps = (await db.get('SELECT COUNT(*) as c FROM apps')).c;
+    const totalDownloads = (await db.get('SELECT COALESCE(SUM(download_count),0) as c FROM apps')).c;
+    const totalSections = (await db.get('SELECT COUNT(*) as c FROM sections')).c;
+    const recent = await db.all(`SELECT name, slug, download_count, created_at FROM apps ORDER BY created_at DESC LIMIT 5`);
+    return json(res, 200, { totalApps, totalDownloads, totalSections, recent });
+  }
+
+  // ---- Admin: sections ----
+  if (p === '/api/admin/sections' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const rows = await db.all(`
+      SELECT sec.id, sec.name, sec.sort_order, sec.visible, sec.created_at,
+        COUNT(a.id) as app_count
+      FROM sections sec LEFT JOIN apps a ON a.section_id = sec.id
+      GROUP BY sec.id, sec.name, sec.sort_order, sec.visible, sec.created_at
+      ORDER BY sec.sort_order ASC, sec.id ASC
+    `);
+    return json(res, 200, { sections: rows });
+  }
+  if (p === '/api/admin/sections' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const body = await readJson(req);
+    const name = String(body.name || '').trim(); // empty allowed when "Not needed"
+    const sort = Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : 0;
+    const visible = body.visible ? 1 : 0;
+    const info = await db.run('INSERT INTO sections (name, sort_order, visible, created_at) VALUES (?, ?, ?, ?)', [name, sort, visible, nowIso()]);
+    return json(res, 200, { ok: true, id: info.lastInsertRowid });
+  }
+  if (p.startsWith('/api/admin/sections/') && method === 'PUT') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const body = await readJson(req);
+    const existing = await db.get('SELECT * FROM sections WHERE id = ?', [id]);
+    if (!existing) return notFound(res);
+    const name = body.name !== undefined ? String(body.name).trim() : existing.name; // empty allowed
+    const sort = body.sort_order !== undefined ? Number(body.sort_order) : existing.sort_order;
+    const visible = body.visible !== undefined ? (body.visible ? 1 : 0) : existing.visible;
+    await db.run('UPDATE sections SET name=?, sort_order=?, visible=? WHERE id=?', [name, sort, visible, id]);
+    return json(res, 200, { ok: true });
+  }
+  if (p.startsWith('/api/admin/sections/') && method === 'DELETE') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    await db.run('DELETE FROM sections WHERE id = ?', [id]);
+    return json(res, 200, { ok: true });
+  }
+
+  // ---- Admin: apps ----
+  if (p === '/api/admin/apps' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const rows = await db.all(`
+      SELECT a.*, sec.name as section_name
+      FROM apps a LEFT JOIN sections sec ON sec.id = a.section_id
+      ORDER BY a.created_at DESC, a.id DESC
+    `);
+    return json(res, 200, { apps: rows });
+  }
+
+  async function resolveSectionId(fields) {
+    // Prefer explicit section_name text (new UX). Empty means no section.
+    if (fields.section_name !== undefined) {
+      const n = String(fields.section_name || '').trim();
+      if (!n) return null;
+      const existing = await db.get('SELECT id FROM sections WHERE LOWER(name) = LOWER(?) ORDER BY id ASC LIMIT 1', [n]);
+      if (existing) return existing.id;
+      const max = (await db.get('SELECT COALESCE(MAX(sort_order),0) as m FROM sections')).m || 0;
+      const info = await db.run('INSERT INTO sections (name, sort_order, visible, created_at) VALUES (?, ?, 1, ?)', [n, Number(max) + 1, nowIso()]);
+      return Number(info.lastInsertRowid);
+    }
+    // Backward compat
+    if (fields.section_id !== undefined && fields.section_id !== '') return Number(fields.section_id);
+    if (fields.section_id === '') return null;
+    return undefined;
+  }
+
+  if (p === '/api/admin/apps' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const buf = await readBody(req, MAX_UPLOAD);
+    const { fields, files } = parseMultipart(req, buf);
+    const name = String(fields.name || '').trim();
+    if (!name) return badRequest(res, 'Name is required');
+    const resolved = await resolveSectionId(fields);
+    const sectionId = resolved === undefined ? null : resolved;
+    const description = String(fields.description || '').trim();
+    const version = String(fields.version || '').trim();
+    const visible = String(fields.visible || '1') === '1' ? 1 : 0;
+    const slug = await uniqueSlug(fields.slug || name);
+
+    let iconUrl = '';
+    let imageUrl = '';
+    let apkUrl = '';
+    let sizeMb = String(fields.size_mb || '').trim();
+
+    if (files.icon && files.icon.filename) {
+      if (files.icon.data.length > MAX_IMAGE) return badRequest(res, 'Icon too large (max 10MB)');
+      iconUrl = await saveUpload(files.icon, 'icons', 'icon');
+    }
+    if (files.image && files.image.filename) {
+      if (files.image.data.length > MAX_IMAGE) return badRequest(res, 'Image too large (max 10MB)');
+      imageUrl = await saveUpload(files.image, 'images', 'img');
+    }
+    if (files.apk && files.apk.filename) {
+      const ext = path.extname(files.apk.filename).toLowerCase();
+      if (ext !== '.apk') return badRequest(res, 'APK file must have .apk extension');
+      apkUrl = await saveUpload(files.apk, 'apks', 'app');
+      if (!sizeMb) sizeMb = (files.apk.data.length / (1024 * 1024)).toFixed(2);
+    }
+    if (!apkUrl && fields.apk_url && /^https?:\/\//i.test(String(fields.apk_url).trim())) apkUrl = String(fields.apk_url).trim();
+    if (!sizeMb && apkUrl) sizeMb = '';
+
+    const info = await db.run(`
+      INSERT INTO apps (section_id, name, slug, description, icon_file, image_file, apk_file, version, size_mb, visible, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [sectionId || null, name, slug, description, iconUrl, imageUrl, apkUrl, version, sizeMb, visible, nowIso(), nowIso()]);
+    return json(res, 200, { ok: true, id: info.lastInsertRowid, slug });
+  }
+
+  // update app (multipart)
+  if (p.startsWith('/api/admin/apps/') && method === 'PUT') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const existing = await db.get('SELECT * FROM apps WHERE id = ?', [id]);
+    if (!existing) return notFound(res);
+    const buf = await readBody(req, MAX_UPLOAD);
+    const { fields, files } = parseMultipart(req, buf);
+    const name = String(fields.name ?? existing.name).trim();
+    if (!name) return badRequest(res, 'Name is required');
+    const resolved = await resolveSectionId(fields);
+    const sectionId = resolved === undefined ? existing.section_id : resolved;
+    const description = String(fields.description ?? existing.description).trim();
+    const version = String(fields.version ?? existing.version).trim();
+    const visible = fields.visible !== undefined ? (String(fields.visible) === '1' ? 1 : 0) : existing.visible;
+    const slug = (fields.slug && String(fields.slug).trim()) ? await uniqueSlug(fields.slug, id) : (name !== existing.name ? await uniqueSlug(name, id) : existing.slug);
+
+    let iconUrl = existing.icon_file;
+    let imageUrl = existing.image_file;
+    let apkUrl = existing.apk_file;
+    let sizeMb = String(fields.size_mb ?? existing.size_mb).trim();
+
+    if (files.icon && files.icon.filename) {
+      if (files.icon.data.length > MAX_IMAGE) return badRequest(res, 'Icon too large');
+      const newUrl = await saveUpload(files.icon, 'icons', 'icon');
+      await removeUploadFile(iconUrl);
+      iconUrl = newUrl;
+    }
+    if (files.image && files.image.filename) {
+      if (files.image.data.length > MAX_IMAGE) return badRequest(res, 'Image too large');
+      const newUrl = await saveUpload(files.image, 'images', 'img');
+      await removeUploadFile(imageUrl);
+      imageUrl = newUrl;
+    }
+    if (files.apk && files.apk.filename) {
+      const ext = path.extname(files.apk.filename).toLowerCase();
+      if (ext !== '.apk') return badRequest(res, 'APK file must have .apk extension');
+      const newUrl = await saveUpload(files.apk, 'apks', 'app');
+      await removeUploadFile(apkUrl);
+      apkUrl = newUrl;
+      if (!fields.size_mb) sizeMb = (files.apk.data.length / (1024 * 1024)).toFixed(2);
+    }
+    // explicit remove flags
+    if (fields.remove_icon === '1') { await removeUploadFile(iconUrl); iconUrl = ''; }
+    if (fields.remove_image === '1') { await removeUploadFile(imageUrl); imageUrl = ''; }
+
+    await db.run(`
+      UPDATE apps SET section_id=?, name=?, slug=?, description=?, icon_file=?, image_file=?, apk_file=?, version=?, size_mb=?, visible=?, updated_at=?
+      WHERE id=?
+    `, [sectionId || null, name, slug, description, iconUrl, imageUrl, apkUrl, version, sizeMb, visible, nowIso(), id]);
+    return json(res, 200, { ok: true, slug });
+  }
+
+  if (p.startsWith('/api/admin/apps/') && method === 'DELETE') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const existing = await db.get('SELECT * FROM apps WHERE id = ?', [id]);
+    if (!existing) return notFound(res);
+    await removeUploadFile(existing.icon_file);
+    await removeUploadFile(existing.image_file);
+    await removeUploadFile(existing.apk_file);
+    await db.run('DELETE FROM apps WHERE id = ?', [id]);
+    return json(res, 200, { ok: true });
+  }
+
+  // ---- Admin: bans ----
+  if (p === '/api/admin/bans' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const rows = await db.all('SELECT * FROM bans ORDER BY created_at DESC');
+    return json(res, 200, { bans: rows });
+  }
+  if (p.startsWith('/api/admin/bans/') && method === 'DELETE') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const ban = await db.get('SELECT * FROM bans WHERE id = ?', [id]);
+    if (ban) {
+      await db.run('DELETE FROM bans WHERE id = ?', [id]);
+      await db.run('DELETE FROM login_attempts WHERE ip = ? AND device_id = ?', [ban.ip, ban.device_id]);
+    }
+    return json(res, 200, { ok: true });
+  }
+
+  // ---- Admin: notices ----
+  if (p === '/api/admin/notices' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const rows = await db.all('SELECT * FROM notices ORDER BY sort_order ASC, id ASC');
+    return json(res, 200, { notices: rows });
+  }
+  if (p === '/api/admin/notices' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const body = await readJson(req);
+    const text = String(body.text || '').trim();
+    if (!text) return badRequest(res, 'Notice text is required');
+    const sort = Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : 0;
+    const visible = body.visible ? 1 : 0;
+    const info = await db.run('INSERT INTO notices (text, sort_order, visible, created_at) VALUES (?, ?, ?, ?)', [text, sort, visible, nowIso()]);
+    return json(res, 200, { ok: true, id: info.lastInsertRowid });
+  }
+  if (p.startsWith('/api/admin/notices/') && method === 'PUT') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const body = await readJson(req);
+    const existing = await db.get('SELECT * FROM notices WHERE id = ?', [id]);
+    if (!existing) return notFound(res);
+    const text = body.text !== undefined ? String(body.text).trim() : existing.text;
+    if (!text) return badRequest(res, 'Notice text is required');
+    const sort = body.sort_order !== undefined ? Number(body.sort_order) : existing.sort_order;
+    const visible = body.visible !== undefined ? (body.visible ? 1 : 0) : existing.visible;
+    await db.run('UPDATE notices SET text=?, sort_order=?, visible=? WHERE id=?', [text, sort, visible, id]);
+    return json(res, 200, { ok: true });
+  }
+  if (p.startsWith('/api/admin/notices/') && method === 'DELETE') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    await db.run('DELETE FROM notices WHERE id = ?', [id]);
+    return json(res, 200, { ok: true });
+  }
+
+
+  // ---- Admin: banners (একাধিক, ছবি/video, database-এ স্থায়ী) ----
+  if (p === '/api/admin/banners' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const rows = await db.all('SELECT * FROM banners ORDER BY sort_order ASC, id ASC');
+    return json(res, 200, { banners: rows });
+  }
+  if (p === '/api/admin/banners' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const buf = await readBody(req, MAX_UPLOAD);
+    const { fields, files } = parseMultipart(req, buf);
+    let type = String(fields.type || 'image').trim() === 'video' ? 'video' : 'image';
+    let mediaUrl = String(fields.media_url || '').trim();
+    const link = String(fields.link_url || '').trim();
+    const sort = Number.isFinite(Number(fields.sort_order)) ? Number(fields.sort_order) : 0;
+    const visible = String(fields.visible || '1') === '1' ? 1 : 0;
+    if (files.banner && files.banner.filename) {
+      const ext = safeExt(files.banner.filename, '');
+      const isVideo = ['.mp4', '.webm'].includes(ext);
+      if (!isVideo && !['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)) return badRequest(res, 'Banner must be an image or MP4/WebM video');
+      if (isVideo && files.banner.data.length > 20 * 1024 * 1024) return badRequest(res, 'Video banner too large (max 20MB). Boro video hole YouTube/link use korun.');
+      if (!isVideo && files.banner.data.length > MAX_IMAGE * 2) return badRequest(res, 'Banner image too large (max 20MB)');
+      type = isVideo ? 'video' : 'image';
+      mediaUrl = await saveUpload(files.banner, 'banners', 'banner');
+    }
+    if (!mediaUrl) return badRequest(res, 'Banner image/video file ba link din');
+    if (mediaUrl && !mediaUrl.startsWith('/uploads/') && !/^https?:\/\//i.test(mediaUrl)) return badRequest(res, 'Media link https:// diye shuru hote hobe');
+    const info = await db.run('INSERT INTO banners (type, media_url, link_url, sort_order, visible, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [type, mediaUrl, link, sort, visible, nowIso()]);
+    return json(res, 200, { ok: true, id: info.lastInsertRowid });
+  }
+  if (p.startsWith('/api/admin/banners/') && method === 'DELETE') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const row = await db.get('SELECT * FROM banners WHERE id = ?', [id]);
+    if (row) { await removeUploadFile(row.media_url); await db.run('DELETE FROM banners WHERE id = ?', [id]); }
+    return json(res, 200, { ok: true });
+  }
+  if (p.startsWith('/api/admin/banners/') && method === 'PUT') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const id = Number(p.split('/').pop());
+    const body = await readJson(req);
+    const row = await db.get('SELECT * FROM banners WHERE id = ?', [id]);
+    if (!row) return notFound(res);
+    const visible = body.visible !== undefined ? (body.visible ? 1 : 0) : row.visible;
+    const sort = body.sort_order !== undefined ? Number(body.sort_order) : row.sort_order;
+    const link = body.link_url !== undefined ? String(body.link_url).trim() : row.link_url;
+    await db.run('UPDATE banners SET visible=?, sort_order=?, link_url=? WHERE id=?', [visible, sort, link, id]);
+    return json(res, 200, { ok: true });
+  }
+
+  // ---- Admin: banner (purono single, compat) ----
+  if (p === '/api/admin/banner' && method === 'GET') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    return json(res, 200, { banner: { image_url: await getSetting('banner_image',''), link_url: await getSetting('banner_link','') } });
+  }
+  if (p === '/api/admin/banner' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const buf = await readBody(req, MAX_UPLOAD);
+    const { fields, files } = parseMultipart(req, buf);
+    const link = String(fields.link_url || '').trim();
+    if (fields.link_url !== undefined) await setSetting('banner_link', link);
+    if (files.banner && files.banner.filename) {
+      if (files.banner.data.length > MAX_IMAGE * 2) return badRequest(res, 'Banner image too large (max 20MB)');
+      const ext = safeExt(files.banner.filename, '');
+      if (!['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)) return badRequest(res, 'Banner must be an image');
+      const old = await getSetting('banner_image','');
+      const urlPath = await saveUpload(files.banner, 'banners', 'banner');
+      if (old) await removeUploadFile(old);
+      await setSetting('banner_image', urlPath);
+    }
+    if (fields.remove_banner === '1') {
+      const old = await getSetting('banner_image','');
+      if (old) await removeUploadFile(old);
+      await setSetting('banner_image','');
+    }
+    return json(res, 200, { ok: true, banner: { image_url: await getSetting('banner_image',''), link_url: await getSetting('banner_link','') } });
+  }
+
+  // ---- Admin: change password ----
+  if (p === '/api/admin/password' && method === 'POST') {
+    const s = await requireAdmin(req, res); if (!s) return;
+    const body = await readJson(req);
+    const current = String(body.current_password || '');
+    const next = String(body.new_password || '');
+    if (next.length < 6) return badRequest(res, 'New password must be at least 6 characters');
+    const admin = await db.get('SELECT * FROM admins WHERE id = ?', [s.admin_id]);
+    if (!admin || !verifyPassword(current, admin.password_hash)) return badRequest(res, 'Current password is incorrect');
+    await db.run('UPDATE admins SET password_hash = ? WHERE id = ?', [hashPassword(next), s.admin_id]);
+    return json(res, 200, { ok: true });
+  }
+
+  return notFound(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const p = urlObj.pathname;
+
+    if (p.startsWith('/api/')) {
+      return await handleApi(req, res, urlObj);
+    }
+
+    // App detail pretty URL: /app/:slug
+    if (p.startsWith('/app/')) {
+      return serveStatic(req, res, '/app.html');
+    }
+
+    if (p.startsWith('/uploads/')) {
+      return await serveUpload(req, res, p);
+    }
+
+    // static
+    return serveStatic(req, res, p);
+  } catch (err) {
+    if (err && err.message === 'Payload too large') return json(res, 413, { error: 'File too large' });
+    if (err && err.message === 'Invalid JSON') return badRequest(res, 'Invalid JSON');
+    return serverError(res, err);
+  }
+});
+
+(async () => {
+  await db.initSchema();
+  await ensureDefaultAdmin();
+  server.listen(PORT, () => {
+    console.log(`App download site running at http://localhost:${PORT}`);
+    console.log(`Admin panel: http://localhost:${PORT}/admin/`);
+  });
+})().catch(err => { console.error('Startup failed:', err); process.exit(1); });
