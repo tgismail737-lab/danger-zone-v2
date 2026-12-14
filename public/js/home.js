@@ -19,7 +19,6 @@ function appCard(app) {
         </div>
         <div class="app-name">${esc(app.name)}</div>
       </a>
-      <a class="app-download-btn" href="/api/download/${encodeURIComponent(app.slug)}" aria-label="Download ${esc(app.name)}">&#11015; Download</a>
     </div>
   `;
 }
