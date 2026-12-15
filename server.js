@@ -718,7 +718,7 @@ async function handleApi(req, res, urlObj) {
       { keys:['চ্যাট','chat','মেসেজ','message','কল','call','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
       { keys:['ব্রাউজার','browser','ওয়েব','website','ইন্টারনেট চালানো'], words:['ব্রাউজার','browser','ওয়েব','web'], sections:['Browser'] },
       { keys:['vpn','ভিপিএন','ip বদল','আইপি'], words:['vpn','ভিপিএন','ip'], sections:['VPN'] },
-      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড রাখব','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা','পাসওয়ার্ড এক জায়গায়','সকল আইডির পাসওয়ার্ড','সব পাসওয়ার্ড','পাসওয়ার্ড ভুলে'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':200,'keepassdx':190} },
+      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড রাখব','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা','পাসওয়ার্ড এক জায়গায়','সকল আইডির পাসওয়ার্ড','সব পাসওয়ার্ড','পাসওয়ার্ড ভুলে'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':200,'keepassdx':190,'aegis-authenticator':180,'ente-auth':170} },
       { keys:['otp','2fa','authenticator','লগইন কোড','two factor','টু ফ্যাক্টর'], words:['otp','authenticator','2fa','two factor'], sections:['Tools'], slugs:{'aegis-authenticator':200,'ente-auth':190} },
       { keys:['নোট','note','লেখালেখি','todo','কাজের তালিকা','task'], words:['নোট','note','লেখা','todo','task','তালিকা'], sections:['Productivity'] },
       { keys:['pdf','পিডিএফ','বই','book','ebook','পড়া','reader'], words:['pdf','পিডিএফ','বই','book','ebook','reader','পড়া'], sections:['Productivity','Education'] },
