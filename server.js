@@ -600,7 +600,7 @@ async function handleApi(req, res, urlObj) {
     }
 
     // Named apps that are not in this store
-    const unavailableApps = ['facebook','ফেসবুক','instagram','ইনস্টাগ্রাম','tiktok','টিকটক','youtube','ইউটিউব','google chrome','chrome browser','gmail','google drive','google photos','google maps','spotify','netflix','amazon','snapchat','twitter','linkedin','pinterest','reddit','discord','zoom','microsoft teams','outlook','pubg','free fire','canva','picsart','adobe','photoshop','lightroom','inshot','kinemaster','alight motion'];
+    const unavailableApps = ['whatsapp','telegram','imo','facebook','ফেসবুক','instagram','ইনস্টাগ্রাম','tiktok','টিকটক','youtube','ইউটিউব','google chrome','chrome browser','gmail','google drive','google photos','google maps','spotify','netflix','amazon','snapchat','twitter','linkedin','pinterest','reddit','discord','zoom','microsoft teams','outlook','pubg','free fire','canva','picsart','adobe','photoshop','lightroom','inshot','kinemaster','alight motion'];
     if (unavailableApps.some(name => query.includes(norm(name)))) {
       return replyOnly('দুঃখিত, এই appটি আমাদের store-এ এখন available নেই। একই ধরনের অন্য app লাগলে কী কাজের জন্য লাগবে বলুন, আমি store থেকে সাজেস্ট করব।');
     }
