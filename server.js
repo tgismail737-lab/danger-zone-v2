@@ -634,7 +634,7 @@ async function handleApi(req, res, urlObj) {
 
     const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
     const query = norm(rawQuery);
-    const stop = new Set(['আমি','আমার','আমাকে','একটা','একটি','লাগবে','চাই','দরকার','জন্য','করে','করার','করতে','হবে','আছে','কি','কী','এবং','বা','the','a','an','i','me','my','need','want','for','to','app','apps','অ্যাপ','এপ','application']);
+    const stop = new Set(['আমি','আমার','আমাকে','একটা','একটি','লাগবে','চাই','দরকার','জন্য','করে','করার','করতে','হবে','আছে','কি','কী','এবং','বা','the','a','an','i','me','my','need','want','for','to','app','apps','অ্যাপ','এপ','application','সকল','সব','এক','জায়গায়','সাজেশন','সাজেস্ট','করো','করুন','দাও','দিন','ভালো','সেরা','best','good','please','কোনটা','কোন','ধরনের','মতো','যাতে','পারি','পারব','হয়','হলে','থেকে','দিয়ে','নিয়ে','কাছে','উপর','মধ্যে','জন্যে','অনুযায়ী','একটা','একটি']);
     const tokens = query.split(' ').filter(t => t && !stop.has(t));
 
     const hasAny = (...words) => words.some(w => query.includes(norm(w)));
@@ -774,19 +774,33 @@ async function handleApi(req, res, urlObj) {
       WHERE a.visible = 1 AND (a.section_id IS NULL OR s.visible = 1)
     `);
 
-    const scored = rows.map(a => {
-      const name = norm(a.name);
-      const section = String(a.section_name || '');
-      const desc = norm(a.description);
+    // Feature-aware scoring over all 500 apps: rare feature words count far
+    // more than common words (IDF), and matches inside the 'মূল ফিচার:'
+    // paragraph count double, so Mew recognises each app by what it does.
+    const normRows = rows.map(a => {
+      const paras = String(a.description || '').split(/\n\s*\n/);
+      const featurePara = paras.find(x => x.includes('মূল ফিচার')) || '';
+      return { a, name: norm(a.name), section: String(a.section_name || ''), desc: norm(a.description), feature: norm(featurePara), first: norm(paras[0] || '') };
+    });
+    const idf = new Map();
+    for (const word of weighted.keys()) {
+      let df = 0;
+      for (const r of normRows) if (r.desc.includes(word) || r.name.includes(word)) df++;
+      idf.set(word, Math.log(1 + normRows.length / (1 + df)));
+    }
+    const scored = normRows.map(({ a, name, section, desc, feature, first }) => {
       let score = (preferredSections.get(section) || 0) + (slugBoosts.get(a.slug) || 0);
       const reasons = [];
-      if (name && query.includes(name)) { score += 40; reasons.push('নাম মিলেছে'); }
+      if (name && query.includes(name)) { score += 200; reasons.push('নাম মিলেছে'); }
       for (const [word, weight] of weighted.entries()) {
-        if (name.includes(word)) { score += weight * 4; }
-        else if (norm(section).includes(word)) { score += weight * 2; }
+        const w = weight * (idf.get(word) || 1);
+        if (name.includes(word)) { score += w * 6; }
+        else if (norm(section).includes(word)) { score += w * 2; }
         else if (desc.includes(word)) {
           const count = Math.min(3, desc.split(word).length - 1);
-          score += weight * count;
+          score += w * count;
+          if (feature.includes(word)) score += w * 2;
+          if (first.includes(word)) score += w * 1.5;
         }
       }
       if (preferredSections.has(section)) reasons.push(section + ' বিভাগের app');
