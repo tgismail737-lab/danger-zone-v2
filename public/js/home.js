@@ -209,7 +209,7 @@ function assistantItem(item) {
         <h3>${esc(app.name)}</h3>
         <p>${esc(item.summary || "")}</p>
         <div class="assistant-meta">${meta.map(m => `<span>${esc(m)}</span>`).join("")}</div>
-        <a class="assistant-link" href="/app/${encodeURIComponent(app.slug)}">Appটা দেখুন</a>
+        <a class="assistant-link" href="/app/${encodeURIComponent(app.slug)}">অ্যাপটি দেখুন</a>
       </div>
     </article>`;
 }
@@ -230,16 +230,22 @@ async function askAssistant(query) {
   const q = String(query || "").trim();
   if (!q) return;
   addMiuMessage(q, "user");
-  const waiting = addMiuMessage("বটু আপনার জন্য ঠিক app খুঁজছে…", "bot");
+  const waiting = addMiuMessage("Mew ভাবছে…", "bot");
   if (button) button.disabled = true;
   try {
     const res = await fetch("/api/public/suggest?q=" + encodeURIComponent(q));
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Suggest failed");
     const suggestions = data.suggestions || [];
     if (waiting) {
+      const choices = data.choices || [];
       waiting.innerHTML = `
-        <div>${esc(data.message || "")}</div>
+        <div>${esc(data.message || "দুঃখিত, ঠিক বুঝতে পারিনি। আরেকটু বিস্তারিত বলুন।")}</div>
+        ${choices.length ? `<div class="miu-choices">${choices.map(c => `<button type="button" data-miu-choice="${esc(c.query)}">${esc(c.label)}</button>`).join("")}</div>` : ""}
         ${suggestions.length ? `<div class="assistant-list">${suggestions.map(assistantItem).join("")}</div>` : ""}`;
+      waiting.querySelectorAll("[data-miu-choice]").forEach(btn => {
+        btn.addEventListener("click", () => askAssistant(btn.getAttribute("data-miu-choice") || ""));
+      });
     }
   } catch (e) {
     console.error(e);

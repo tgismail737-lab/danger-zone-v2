@@ -256,3 +256,13 @@ img{display:block;max-width:100%}
 }
 
 
+
+
+/* Mew final fixes */
+.miu-chat-avatar{width:52px !important;height:52px !important;flex:0 0 52px !important}
+.miu-chat-head{align-items:center}
+.miu-message .assistant-item{grid-template-columns:40px 1fr;gap:10px}
+.miu-message .assistant-item img,.miu-message .assistant-item .assistant-placeholder{width:40px;height:40px;border-radius:11px}
+.miu-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px}
+.miu-choices button{border:1px solid #7dd3fc;background:#f0f9ff;color:#075985;border-radius:999px;padding:8px 12px;font-size:14px;font-weight:800;cursor:pointer}
+.miu-choices button:hover{background:#e0f2fe}

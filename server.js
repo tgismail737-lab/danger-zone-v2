@@ -569,6 +569,174 @@ async function handleApi(req, res, urlObj) {
     return json(res, 200, { apps: rows.map(publicAppRow) });
   }
 
+  // Public: AI app suggestion (lightweight smart search over the live catalog only)
+  if (method === 'GET' && p === '/api/public/suggest') {
+    const rawQuery = String(urlObj.searchParams.get('q') || '').trim().slice(0, 300);
+    if (!rawQuery) return json(res, 200, { query: rawQuery, suggestions: [] });
+
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    const query = norm(rawQuery);
+    const stop = new Set(['আমি','আমার','আমাকে','একটা','একটি','লাগবে','চাই','দরকার','জন্য','করে','করার','করতে','হবে','আছে','কি','কী','এবং','বা','the','a','an','i','me','my','need','want','for','to','app','apps','অ্যাপ','এপ','application']);
+    const tokens = query.split(' ').filter(t => t && !stop.has(t));
+
+    const hasAny = (...words) => words.some(w => query.includes(norm(w)));
+    const replyOnly = (message, choices) => json(res, 200, { query: rawQuery, message, choices: choices || [], suggestions: [] });
+
+    // General conversation
+    if (hasAny('আসসালামু আলাইকুম','সালাম','হ্যালো','hello','hi','হাই') && !hasAny('app','অ্যাপ','লাগবে','চাই')) {
+      return replyOnly('ওয়ালাইকুম আসসালাম! আমি Mew। কেমন আছেন? কোন ধরনের app লাগবে বলুন, আমি বুঝে সাজেস্ট করব।');
+    }
+    if (hasAny('ধন্যবাদ','thank','thanks','শুকরিয়া')) {
+      return replyOnly('আপনাকেও ধন্যবাদ! আর কোনো app দরকার হলে বলুন।');
+    }
+    if (hasAny('তুমি কে','তোমার নাম','who are you','your name','mew কে')) {
+      return replyOnly('আমি Mew, Danger Zone-এর AI app সহকারী। আপনার দরকার শুনে আমাদের store-এ থাকা app থেকে ঠিকটা খুঁজে দিই।');
+    }
+    if (hasAny('কী করতে পারো','কি করতে পারো','what can you do','help','সাহায্য')) {
+      return replyOnly('আমি আপনার দরকার বুঝে Danger Zone store-এর app সাজেস্ট করতে পারি। যেমন অফলাইন AI, পাসওয়ার্ড, খরচের হিসাব, PDF পড়া, ভিডিও কল—কোনটা লাগবে বলুন।');
+    }
+    if (hasAny('কেমন আছো','how are you')) {
+      return replyOnly('আমি ভালো আছি, ধন্যবাদ! আপনি কেমন আছেন? কোনো app লাগলে বলুন।');
+    }
+
+    // Clarifying questions: understand the exact type before suggesting.
+    if (hasAny('পাসওয়ার্ড','password') && !hasAny('vault','ভল্ট','ম্যানেজার','manager','জমা','রাখা','রাখতে','authenticator','otp','2fa','two factor','টু ফ্যাক্টর','কোড')) {
+      return replyOnly('কী ধরনের পাসওয়ার্ড app চান?', [
+        { label:'পাসওয়ার্ড জমা রাখার vault', query:'পাসওয়ার্ড জমা রাখার vault manager app লাগবে' },
+        { label:'Two-factor authentication কোড', query:'two factor authentication otp authenticator app লাগবে' },
+      ]);
+    }
+    if (hasAny('ছবি','photo','image') && !hasAny('বানানো','বানাতে','তৈরি','generate','এডিট','edit','গ্যালারি','gallery','ক্যামেরা','camera','ai','এআই')) {
+      return replyOnly('ছবির কোন কাজের জন্য app চান?', [
+        { label:'AI দিয়ে ছবি বানানো', query:'অফলাইনে AI ছবি বানানোর app লাগবে' },
+        { label:'ছবি এডিট করা', query:'ছবি এডিট করার photo editor app লাগবে' },
+        { label:'ছবি দেখা/গ্যালারি', query:'ছবি দেখার gallery app লাগবে' },
+        { label:'ক্যামেরা', query:'ভালো camera app লাগবে' },
+      ]);
+    }
+    if (hasAny('ভিডিও','video') && !hasAny('এডিট','edit','দেখা','player','কল','call','বানানো','youtube','ইউটিউব','মুভি','movie')) {
+      return replyOnly('ভিডিওর কোন কাজের জন্য app চান?', [
+        { label:'ভিডিও এডিট', query:'ভিডিও এডিট করার app লাগবে' },
+        { label:'ভিডিও দেখা', query:'ভিডিও দেখার video player app লাগবে' },
+        { label:'ভিডিও কল', query:'ভিডিও কল করার app লাগবে' },
+      ]);
+    }
+    if ((hasAny('ai','এআই')) && !hasAny('ছবি','image','চ্যাট','chat','অনুবাদ','translate','ভয়েস','voice','লেখা','অফলাইন','offline')) {
+      return replyOnly('কোন ধরনের AI app চান?', [
+        { label:'AI চ্যাট', query:'অফলাইন AI চ্যাট app লাগবে' },
+        { label:'AI ছবি বানানো', query:'অফলাইনে AI ছবি বানানোর app লাগবে' },
+        { label:'AI অনুবাদ', query:'AI অনুবাদ translate app লাগবে' },
+      ]);
+    }
+    if (hasAny('গান','music','মিউজিক','অডিও','audio') && !hasAny('podcast','পডকাস্ট','audiobook','অডিওবুক','player','শোনা')) {
+      return replyOnly('কী শুনতে চান?', [
+        { label:'গান শোনা', query:'গান শোনার music player app লাগবে' },
+        { label:'Podcast', query:'podcast শোনার app লাগবে' },
+        { label:'Audiobook', query:'audiobook শোনার app লাগবে' },
+      ]);
+    }
+    if (hasAny('নোট','note') && !hasAny('todo','task','তালিকা','অফলাইন','sync','সিঙ্ক')) {
+      return replyOnly('নোটের জন্য কী বেশি দরকার?', [
+        { label:'সাধারণ নোট লেখা', query:'নোট লেখার note app লাগবে' },
+        { label:'কাজের তালিকা/To-do', query:'কাজের তালিকা todo task app লাগবে' },
+      ]);
+    }
+
+    // Bangla/English need -> catalog keywords + preferred sections.
+    const intents = [
+      { keys:['অফলাইন','offline','ইন্টারনেট ছাড়া','no internet','without internet','লোকাল','local'], words:['অফলাইন','ইন্টারনেট ছাড়া','লোকাল','local','offline','ডিভাইসেই','ফোনেই'], sections:[] },
+      { keys:['ছবি বানানো','ছবি বানাতে','image generate','generate image','ai ছবি','ছবি তৈরি','drawing','আঁকা'], words:['ছবি তৈরি','ছবি বানানো','image','stable diffusion','প্রম্পট','আঁকা','drawing'], sections:['AI Tools','Photo Editing'] },
+      { keys:['ai','এআই','কৃত্রিম বুদ্ধিমত্তা','chatbot','চ্যাটবট','মডেল'], words:['ai','এআই','মডেল','chatbot','চ্যাটবট','llm'], sections:['AI Tools'] },
+      { keys:['ছবি','ফটো','photo','image','picture','gallery','গ্যালারি','ক্যামেরা','camera'], words:['ছবি','ফটো','photo','image','gallery','গ্যালারি','ক্যামেরা','camera'], sections:['Photo Editing'] },
+      { keys:['ভিডিও এডিট','video edit','ভিডিও বানানো','reels','রিলস'], words:['ভিডিও এডিট','video editor','ভিডিও বানানো','reels'], sections:['Video Editing'] },
+      { keys:['ভিডিও দেখা','video player','মুভি','movie','youtube','ইউটিউব'], words:['ভিডিও','video','player','মুভি','youtube'], sections:['Video Player'] },
+      { keys:['গান','music','মিউজিক','podcast','পডকাস্ট','audiobook','অডিওবুক'], words:['গান','music','মিউজিক','podcast','পডকাস্ট','audiobook','অডিও'], sections:['Music & Podcast'] },
+      { keys:['ভিডিও কল','video call','ভয়েস কল','voice call'], words:['ভিডিও কল','video call','ভয়েস কল','voice call','কল'], sections:['Messaging'], slugs:{'imo':35,'whatsapp-messenger':30,'viber':25,'telegram':20,'signal':15} },
+      { keys:['চ্যাট','chat','মেসেজ','message','কল','call','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
+      { keys:['ব্রাউজার','browser','ওয়েব','website','ইন্টারনেট চালানো'], words:['ব্রাউজার','browser','ওয়েব','web'], sections:['Browser'] },
+      { keys:['vpn','ভিপিএন','ip বদল','আইপি'], words:['vpn','ভিপিএন','ip'], sections:['VPN'] },
+      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':35,'keepassdx':30} },
+      { keys:['পাসওয়ার্ড','password','otp','2fa','authenticator','লগইন কোড'], words:['পাসওয়ার্ড','password','otp','authenticator','2fa'], sections:['Tools'] },
+      { keys:['নোট','note','লেখালেখি','todo','কাজের তালিকা','task'], words:['নোট','note','লেখা','todo','task','তালিকা'], sections:['Productivity'] },
+      { keys:['pdf','পিডিএফ','বই','book','ebook','পড়া','reader'], words:['pdf','পিডিএফ','বই','book','ebook','reader','পড়া'], sections:['Productivity','Education'] },
+      { keys:['অফিস','office','word','excel','powerpoint','ডকুমেন্ট','document'], words:['অফিস','office','word','excel','powerpoint','document','ডকুমেন্ট'], sections:['Productivity'] },
+      { keys:['ইমেইল','email','mail','মেইল'], words:['ইমেইল','email','mail','মেইল'], sections:['Productivity','Messaging'] },
+      { keys:['আবহাওয়া','weather','বৃষ্টি','rain','তাপমাত্রা'], words:['আবহাওয়া','weather','বৃষ্টি','rain','forecast'], sections:['Travel & Weather'] },
+      { keys:['ম্যাপ','map','রাস্তা','navigation','ভ্রমণ','travel','লোকেশন','location'], words:['ম্যাপ','map','রাস্তা','navigation','ভ্রমণ','travel','location'], sections:['Travel & Weather','Tools'] },
+      { keys:['খরচ','expense','বাজেট','budget','টাকা হিসাব','money'], words:['খরচ','expense','বাজেট','budget','টাকা','money'], sections:['Finance & Shopping'] },
+      { keys:['বাজার','grocery','shopping','কেনাকাটা','রেসিপি','recipe'], words:['বাজার','grocery','shopping','কেনাকাটা','রেসিপি','recipe'], sections:['Finance & Shopping'] },
+      { keys:['স্বাস্থ্য','health','ফিটনেস','fitness','ব্যায়াম','workout','হাঁটা','step'], words:['স্বাস্থ্য','health','fitness','ব্যায়াম','workout','হাঁটা','step'], sections:['Health & Daily Life'] },
+      { keys:['অভ্যাস','habit','routine','রুটিন'], words:['অভ্যাস','habit','routine','রুটিন'], sections:['Health & Daily Life','Productivity'] },
+      { keys:['অনুবাদ','translate','translation','ভাষা'], words:['অনুবাদ','translate','translation','ভাষা'], sections:['AI Tools','Education','Tools'] },
+      { keys:['অভিধান','dictionary','শব্দের অর্থ','word meaning'], words:['অভিধান','dictionary','শব্দ','অর্থ'], sections:['Education'] },
+      { keys:['শেখা','learn','education','পড়াশোনা','study','স্কুল','বাচ্চাদের','kids'], words:['শেখা','learn','education','পড়াশোনা','study','বাচ্চা','kids'], sections:['Education'] },
+      { keys:['ফাইল','file','folder','ফোল্ডার','zip','archive'], words:['ফাইল','file','folder','ফোল্ডার','zip','archive'], sections:['Productivity','Tools'] },
+      { keys:['qr','কিউআর','barcode','বারকোড','scan','স্ক্যান'], words:['qr','কিউআর','barcode','বারকোড','scan','স্ক্যান'], sections:['Tools','Finance & Shopping'] },
+      { keys:['কীবোর্ড','keyboard','টাইপিং','typing'], words:['কীবোর্ড','keyboard','টাইপিং','typing'], sections:['Tools'] },
+      { keys:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], words:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], sections:['Browser','Messaging','VPN','Tools'] },
+      { keys:['ফ্রি','free','বিনামূল্যে','টাকা ছাড়া'], words:['ফ্রি','free','বিনামূল্যে','ওপেন-সোর্স','open-source'], sections:[] },
+      { keys:['অ্যাকাউন্ট ছাড়া','no account','without account','লগইন ছাড়া'], words:['অ্যাকাউন্ট ছাড়া','লগইন ছাড়া','no account'], sections:[] },
+      { keys:['মুদ্রা','currency','ডলার','dollar','converter','কনভার্টার','unit'], words:['মুদ্রা','currency','converter','কনভার্টার','unit'], sections:['Travel & Weather','Finance & Shopping'] },
+    ];
+
+    const weighted = new Map();
+    const preferredSections = new Map();
+    const slugBoosts = new Map();
+    const addWord = (w, weight) => {
+      const key = norm(w);
+      if (!key || stop.has(key)) return;
+      weighted.set(key, Math.max(weighted.get(key) || 0, weight));
+    };
+    tokens.forEach(t => addWord(t, 3));
+    for (const intent of intents) {
+      const hit = intent.keys.some(k => query.includes(norm(k)));
+      if (!hit) continue;
+      intent.words.forEach(w => addWord(w, 5));
+      intent.sections.forEach(s => preferredSections.set(s, (preferredSections.get(s) || 0) + 8));
+      Object.entries(intent.slugs || {}).forEach(([slug, boost]) => slugBoosts.set(slug, Math.max(slugBoosts.get(slug) || 0, boost)));
+    }
+
+    const rows = await db.all(`
+      SELECT a.*, s.name as section_name
+      FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+      WHERE a.visible = 1 AND (a.section_id IS NULL OR s.visible = 1)
+    `);
+
+    const scored = rows.map(a => {
+      const name = norm(a.name);
+      const section = String(a.section_name || '');
+      const desc = norm(a.description);
+      let score = (preferredSections.get(section) || 0) + (slugBoosts.get(a.slug) || 0);
+      const reasons = [];
+      if (name && query.includes(name)) { score += 40; reasons.push('নাম মিলেছে'); }
+      for (const [word, weight] of weighted.entries()) {
+        if (name.includes(word)) { score += weight * 4; }
+        else if (norm(section).includes(word)) { score += weight * 2; }
+        else if (desc.includes(word)) {
+          const count = Math.min(3, desc.split(word).length - 1);
+          score += weight * count;
+        }
+      }
+      if (preferredSections.has(section)) reasons.push(section + ' বিভাগের app');
+      if (query.includes('অফলাইন') || query.includes('offline')) {
+        if (/অফলাইন|ইন্টারনেট ছাড়া|লোকাল|ফোনেই|ডিভাইসেই/.test(String(a.description || ''))) reasons.push('অফলাইন/ফোনে চলার সুবিধা আছে');
+      }
+      const firstPara = String(a.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim();
+      const summary = firstPara.length > 240 ? firstPara.slice(0, 237).trim() + '…' : firstPara;
+      return { app: publicAppRow(a), score, reasons: [...new Set(reasons)].slice(0, 3), summary };
+    }).filter(x => x.score >= 10)
+      .sort((x, y) => y.score - x.score || (y.app.download_count || 0) - (x.app.download_count || 0))
+      .slice(0, 3);
+
+    return json(res, 200, {
+      query: rawQuery,
+      message: scored.length
+        ? 'আপনার দরকার অনুযায়ী আমাদের store থেকে এই appগুলো সবচেয়ে ভালো মিলেছে:'
+        : 'দুঃখিত, এই দরকারের সঙ্গে মিলিয়ে আমাদের store-এ ঠিক app পাইনি। অন্য কথায় লিখে আবার চেষ্টা করুন।',
+      suggestions: scored,
+    });
+  }
+
   // Public: app detail
   if (method === 'GET' && p.startsWith('/api/public/apps/')) {
     const slug = decodeURIComponent(p.split('/').pop());
