@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=2">
 </head>
 <body>
   <header class="site-header">
@@ -64,6 +64,30 @@
       </label>
     </div>
 
+    <section class="container assistant-area" aria-label="AI app suggestion">
+      <div class="assistant-card">
+        <div class="assistant-head">
+          <div class="assistant-badge" aria-hidden="true">AI</div>
+          <div>
+            <h2>কোন app লাগবে?</h2>
+            <p>নিজের দরকারটা লিখুন। আমাদের store-এ থাকা app থেকেই সেরা ৩টা সাজেস্ট করব।</p>
+          </div>
+        </div>
+        <form class="assistant-form" id="assistantForm">
+          <input id="assistantInput" type="text" maxlength="300" autocomplete="off"
+            placeholder="যেমন: অফলাইনে ছবি বানানোর AI app লাগবে">
+          <button type="submit" id="assistantButton">সাজেস্ট করো</button>
+        </form>
+        <div class="assistant-chips" aria-label="উদাহরণ">
+          <button type="button" data-assistant-example="অফলাইনে ছবি বানানোর AI app লাগবে">অফলাইন AI ছবি</button>
+          <button type="button" data-assistant-example="পাসওয়ার্ড নিরাপদে রাখার app লাগবে">পাসওয়ার্ড রাখা</button>
+          <button type="button" data-assistant-example="খরচ আর বাজেট হিসাবের app লাগবে">খরচের হিসাব</button>
+          <button type="button" data-assistant-example="PDF বই পড়ার app লাগবে">PDF বই পড়া</button>
+        </div>
+        <div class="assistant-results" id="assistantResults" aria-live="polite"></div>
+      </div>
+    </section>
+
     <div class="container sections" id="sectionsContainer">
       <div class="state-box" id="loadingState">Loading...</div>
     </div>
@@ -75,6 +99,6 @@
       <p>আমাদের ওয়েবসাইটে আপনাদের সবাইকে স্বাগতম। Danger Zone (dangerzone.cyou) থেকে আপনারা বিনামূল্যে বিভিন্ন প্রিমিয়াম অ্যাপের ফ্রি ভার্সনগুলো ডাউনলোড করতে পারবেন, কোনো ঝুঁকি ছাড়াই। Video editing, photo editing, VPN, music, tools ও games — সব ধরনের অ্যাপ এখানে পাবেন।</p>
     </div>
   </noscript>
-  <script src="/js/home.js?v=2"></script>
+  <script src="/js/home.js?v=3"></script>
 </body>
 </html>

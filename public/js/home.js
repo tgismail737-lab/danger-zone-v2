@@ -190,3 +190,66 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape") { input.value = ""; loadHome(); }
   });
 });
+
+function assistantItem(item) {
+  const app = item.app || {};
+  const icon = app.icon_url
+    ? `<img src="${esc(app.icon_url)}" alt="${esc(app.name)}" loading="lazy">`
+    : `<div class="assistant-placeholder" aria-hidden="true">${esc((app.name || "?").trim().charAt(0).toUpperCase() || "?")}</div>`;
+  const meta = [
+    app.section_name,
+    app.version ? "Version " + app.version : "",
+    app.size_mb ? app.size_mb + " MB" : "",
+    ...(item.reasons || []),
+  ].filter(Boolean);
+  return `
+    <article class="assistant-item">
+      ${icon}
+      <div>
+        <h3>${esc(app.name)}</h3>
+        <p>${esc(item.summary || "")}</p>
+        <div class="assistant-meta">${meta.map(m => `<span>${esc(m)}</span>`).join("")}</div>
+        <a class="assistant-link" href="/app/${encodeURIComponent(app.slug)}">Appটা দেখুন</a>
+      </div>
+    </article>`;
+}
+
+async function askAssistant(query) {
+  const results = document.getElementById("assistantResults");
+  const button = document.getElementById("assistantButton");
+  const q = String(query || "").trim();
+  if (!q || !results) return;
+  if (button) button.disabled = true;
+  results.innerHTML = `<p class="assistant-message">আপনার জন্য ঠিক app খুঁজছি…</p>`;
+  try {
+    const res = await fetch("/api/public/suggest?q=" + encodeURIComponent(q));
+    const data = await res.json();
+    const suggestions = data.suggestions || [];
+    results.innerHTML = `
+      <p class="assistant-message">${esc(data.message || "")}</p>
+      ${suggestions.length ? `<div class="assistant-list">${suggestions.map(assistantItem).join("")}</div>` : ""}`;
+  } catch (e) {
+    console.error(e);
+    results.innerHTML = `<p class="assistant-message">দুঃখিত, এখন সাজেস্ট করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</p>`;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("assistantForm");
+  const input = document.getElementById("assistantInput");
+  if (form && input) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      askAssistant(input.value);
+    });
+  }
+  document.querySelectorAll("[data-assistant-example]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const q = btn.getAttribute("data-assistant-example") || "";
+      if (input) input.value = q;
+      askAssistant(q);
+    });
+  });
+});
