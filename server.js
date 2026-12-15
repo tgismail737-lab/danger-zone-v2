@@ -822,7 +822,7 @@ async function handleApi(req, res, urlObj) {
     // Confidence gate: never guess. If Mew is not sure what the visitor
     // needs, ask again politely instead of suggesting wrong apps.
     const topScore = scored.length ? scored[0].score : 0;
-    const confident = slugBoosts.size > 0 || preferredSections.size > 0 || topScore >= 60;
+    const confident = slugBoosts.size > 0 || preferredSections.size > 0 || (scored.length && scored[0].reasons.includes('নাম মিলেছে'));
     if (!scored.length || !confident) {
       return replyOnly('দুঃখিত, আপনার কথাটা আমি ঠিক বুঝতে পারছি না। দয়া করে আবার একটু বলুন — কোন কাজের জন্য app লাগবে? যেমন: পাসওয়ার্ড রাখা, ছবি এডিট, খরচের হিসাব, ভিডিও দেখা, গান শোনা। তাহলে আমি নিশ্চিত হয়ে ঠিক appটাই সাজেস্ট করব।', [
         { label:'পাসওয়ার্ড রাখার app', query:'পাসওয়ার্ড জমা রাখার vault manager app লাগবে' },
