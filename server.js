@@ -685,7 +685,7 @@ async function handleApi(req, res, urlObj) {
         { label:'ক্যামেরা', query:'ভালো camera app লাগবে' },
       ]);
     }
-    if (hasAny('ভিডিও','video') && !hasAny('এডিট','edit','দেখা','player','কল','call','বানানো','youtube','ইউটিউব','মুভি','movie')) {
+    if (hasAny('ভিডিও','video') && !hasAny('এডিট','edit','দেখা','player','কল','call','বানানো','youtube','ইউটিউব','মুভি','movie','টাইমল্যাপস','timelapse','রেকর্ড','record','তোলা','তুলতে','ক্যামেরা')) {
       return replyOnly('ভিডিওর কোন কাজের জন্য app চান?', [
         { label:'ভিডিও এডিট', query:'ভিডিও এডিট করার app লাগবে' },
         { label:'ভিডিও দেখা', query:'ভিডিও দেখার video player app লাগবে' },
@@ -706,7 +706,7 @@ async function handleApi(req, res, urlObj) {
         { label:'Audiobook', query:'audiobook শোনার app লাগবে' },
       ]);
     }
-    if (hasAny('নোট','note') && !hasAny('todo','task','তালিকা','অফলাইন','sync','সিঙ্ক')) {
+    if (hasAny('নোট','note') && !hasAny('todo','task','তালিকা','অফলাইন','sync','সিঙ্ক','লেখা','লিখতে','লেখার')) {
       return replyOnly('নোটের জন্য কী বেশি দরকার?', [
         { label:'সাধারণ নোট লেখা', query:'নোট লেখার note app লাগবে' },
         { label:'কাজের তালিকা/To-do', query:'কাজের তালিকা todo task app লাগবে' },
@@ -726,7 +726,7 @@ async function handleApi(req, res, urlObj) {
       { keys:['চ্যাট','chat','মেসেজ','message','কল','call','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
       { keys:['ব্রাউজার','browser','ওয়েব','website','ইন্টারনেট চালানো'], words:['ব্রাউজার','browser','ওয়েব','web'], sections:['Browser'] },
       { keys:['vpn','ভিপিএন','ip বদল','আইপি'], words:['vpn','ভিপিএন','ip'], sections:['VPN'] },
-      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড রাখব','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা','পাসওয়ার্ড এক জায়গায়','সকল আইডির পাসওয়ার্ড','সব পাসওয়ার্ড','পাসওয়ার্ড ভুলে'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':200,'keepassdx':190,'aegis-authenticator':180,'ente-auth':170} },
+      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড রাখব','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা','পাসওয়ার্ড এক জায়গায়','সকল আইডির পাসওয়ার্ড','সব পাসওয়ার্ড','পাসওয়ার্ড ভুলে','আইডির পাসওয়ার্ড','পাসওয়ার্ড এক'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':200,'keepassdx':190,'aegis-authenticator':180,'ente-auth':170} },
       { keys:['otp','2fa','authenticator','লগইন কোড','two factor','টু ফ্যাক্টর'], words:['otp','authenticator','2fa','two factor'], sections:['Tools'], slugs:{'aegis-authenticator':200,'ente-auth':190} },
       { keys:['নোট','note','লেখালেখি','todo','কাজের তালিকা','task'], words:['নোট','note','লেখা','todo','task','তালিকা'], sections:['Productivity'] },
       { keys:['pdf','পিডিএফ','বই','book','ebook','পড়া','reader'], words:['pdf','পিডিএফ','বই','book','ebook','reader','পড়া'], sections:['Productivity','Education'] },
@@ -747,6 +747,11 @@ async function handleApi(req, res, urlObj) {
       { keys:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], words:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], sections:['Browser','Messaging','VPN','Tools'] },
       { keys:['ফ্রি','free','বিনামূল্যে','টাকা ছাড়া'], words:['ফ্রি','free','বিনামূল্যে','ওপেন-সোর্স','open-source'], sections:[] },
       { keys:['অ্যাকাউন্ট ছাড়া','no account','without account','লগইন ছাড়া'], words:['অ্যাকাউন্ট ছাড়া','লগইন ছাড়া','no account'], sections:[] },
+      { keys:['কুরআন','quran','হাদিস'], words:['কুরআন','quran','হাদিস','তিলাওয়াত'], sections:['Education'], slugs:{'quran-for-android':200} },
+      { keys:['স্ক্রিন রেকর্ড','screen record','স্ক্রিন ভিডিও'], words:['স্ক্রিন রেকর্ড','screen record','রেকর্ডিং'], sections:['Video Editing','Tools'], slugs:{'recordyou':200} },
+      { keys:['টাইমল্যাপস','timelapse'], words:['টাইমল্যাপস','timelapse'], sections:['Video Editing'], slugs:{'longlapse':200} },
+      { keys:['ফাইল পাঠানো','ফাইল পাঠাতে','file share','শেয়ার করা','পাঠানোর'], words:['ফাইল পাঠানো','শেয়ার','share','স্থানান্তর'], sections:['Tools'], slugs:{'localsend':200} },
+      { keys:['অ্যালার্ম','alarm','ঘড়ি','timer','টাইমার'], words:['অ্যালার্ম','alarm','ঘড়ি','টাইমার'], sections:['Productivity','Tools'], slugs:{'fossify-clock':150} },
       { keys:['নামাজ','prayer','আজান','কিবলা','qibla','রোজা'], words:['নামাজ','prayer','আজান','কিবলা','qibla'], sections:['Health & Daily Life','Education'], slugs:{'athan':200} },
       { keys:['মুদ্রা','currency','ডলার','dollar','converter','কনভার্টার','unit'], words:['মুদ্রা','currency','converter','কনভার্টার','unit'], sections:['Travel & Weather','Finance & Shopping'] },
     ];
