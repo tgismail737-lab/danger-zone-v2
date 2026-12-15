@@ -819,6 +819,19 @@ async function handleApi(req, res, urlObj) {
       .sort((x, y) => y.score - x.score || (y.app.download_count || 0) - (x.app.download_count || 0))
       .slice(0, 3);
 
+    // Confidence gate: never guess. If Mew is not sure what the visitor
+    // needs, ask again politely instead of suggesting wrong apps.
+    const topScore = scored.length ? scored[0].score : 0;
+    const confident = slugBoosts.size > 0 || preferredSections.size > 0 || topScore >= 60;
+    if (!scored.length || !confident) {
+      return replyOnly('দুঃখিত, আপনার কথাটা আমি ঠিক বুঝতে পারছি না। দয়া করে আবার একটু বলুন — কোন কাজের জন্য app লাগবে? যেমন: পাসওয়ার্ড রাখা, ছবি এডিট, খরচের হিসাব, ভিডিও দেখা, গান শোনা। তাহলে আমি নিশ্চিত হয়ে ঠিক appটাই সাজেস্ট করব।', [
+        { label:'পাসওয়ার্ড রাখার app', query:'পাসওয়ার্ড জমা রাখার vault manager app লাগবে' },
+        { label:'ছবি এডিটের app', query:'ছবি এডিট করার photo editor app লাগবে' },
+        { label:'খরচের হিসাবের app', query:'খরচ আর বাজেট হিসাবের app লাগবে' },
+        { label:'ভিডিও দেখার app', query:'ভিডিও দেখার video player app লাগবে' },
+      ]);
+    }
+
     let needMessage = 'আপনার দরকার অনুযায়ী আমাদের store থেকে এই appগুলো সবচেয়ে ভালো মিলেছে:';
     if (hasAny('পাসওয়ার্ড','password') && hasAny('রাখব','রাখতে','রাখা','এক জায়গায়','ভুলে','জমা','vault','ম্যানেজার')) {
       needMessage = 'বুঝেছি — আপনার প্রয়োজন হলো সব আইডির পাসওয়ার্ড এক জায়গায় সুরক্ষিতভাবে রাখা, যাতে ভুলে গেলেও বারবার নতুন পাসওয়ার্ড বদলানোর ঝামেলা না হয়। আপনার জন্য এই appগুলো সাজেস্ট করছি, এখানে সকল পাসওয়ার্ড নিরাপদে রাখতে পারবেন:';
