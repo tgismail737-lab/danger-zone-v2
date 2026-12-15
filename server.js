@@ -344,6 +344,7 @@ async function setSetting(key, value) {
 const APPS100_IMPORT_VERSION = '2026-12-15-v1';
 const NEXT100_IMPORT_VERSION = '2026-12-15-v1';
 const APPS18_IMPORT_VERSION = '2026-12-15-v1';
+const BATCH500_1_IMPORT_VERSION = '2026-12-15-v1';
 async function importCatalogFile(settingKey, version, fileName, iconPrefix, label, expectedCount = 100) {
   const done = await getSetting(settingKey, '');
   if (done === version) return;
@@ -419,6 +420,9 @@ async function importNext100Catalog() {
 }
 async function importApps18Catalog() {
   await importCatalogFile('apps18_import_version', APPS18_IMPORT_VERSION, 'catalog-apps18.json', 'apps18', 'Apps18', 18);
+}
+async function importBatch5001Catalog() {
+  await importCatalogFile('batch500_1_import_version', BATCH500_1_IMPORT_VERSION, 'catalog-batch500-1.json', 'batch5001', 'Batch500-1', 100);
 }
 
 
@@ -1288,6 +1292,7 @@ const server = http.createServer(async (req, res) => {
   await importApps100Catalog();
   await importNext100Catalog();
   await importApps18Catalog();
+  await importBatch5001Catalog();
   server.listen(PORT, () => {
     console.log(`App download site running at http://localhost:${PORT}`);
     console.log(`Admin panel: http://localhost:${PORT}/admin/`);
