@@ -154,7 +154,10 @@ async function doSearch(q) {
     const res = await fetch("/api/public/search?q=" + encodeURIComponent(query));
     const data = await res.json();
     const apps = data.apps || [];
-    if (apps.length === 0) {
+    const unavailableNames = ["facebook","ফেসবুক","instagram","ইনস্টাগ্রাম","tiktok","টিকটক","youtube","ইউটিউব","google chrome","gmail","google drive","google photos","google maps","spotify","netflix","amazon","snapchat","twitter","linkedin","pinterest","reddit","discord","zoom","microsoft teams","outlook","pubg","free fire","canva","picsart","adobe","photoshop","lightroom","inshot","kinemaster","alight motion"];
+    const qLower = query.toLowerCase();
+    const exactName = apps.some(app => String(app.name || "").toLowerCase().includes(qLower));
+    if (apps.length === 0 || (!exactName && unavailableNames.some(name => qLower.includes(name)))) {
       container.innerHTML = `
         <div class="state-box">
           <h3>দুঃখিত</h3>
