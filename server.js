@@ -343,14 +343,15 @@ async function setSetting(key, value) {
 // If a run is interrupted, the next startup resumes the missing apps only.
 const APPS100_IMPORT_VERSION = '2026-12-15-v1';
 const NEXT100_IMPORT_VERSION = '2026-12-15-v1';
-async function importCatalogFile(settingKey, version, fileName, iconPrefix, label) {
+const APPS18_IMPORT_VERSION = '2026-12-15-v1';
+async function importCatalogFile(settingKey, version, fileName, iconPrefix, label, expectedCount = 100) {
   const done = await getSetting(settingKey, '');
   if (done === version) return;
   const catalogPath = path.join(ROOT, fileName);
   if (!fs.existsSync(catalogPath)) return;
   const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
-  if (!Array.isArray(catalog) || catalog.length !== 100) {
-    throw new Error(fileName + ' must contain exactly 100 apps');
+  if (!Array.isArray(catalog) || catalog.length !== expectedCount) {
+    throw new Error(fileName + ' must contain exactly ' + expectedCount + ' apps');
   }
   let added = 0;
   let skipped = 0;
@@ -415,6 +416,9 @@ async function importApps100Catalog() {
 }
 async function importNext100Catalog() {
   await importCatalogFile('apps_next100_import_version', NEXT100_IMPORT_VERSION, 'catalog-next100.json', 'next100', 'Next100');
+}
+async function importApps18Catalog() {
+  await importCatalogFile('apps18_import_version', APPS18_IMPORT_VERSION, 'catalog-apps18.json', 'apps18', 'Apps18', 18);
 }
 
 
@@ -1283,6 +1287,7 @@ const server = http.createServer(async (req, res) => {
   await ensureDefaultAdmin();
   await importApps100Catalog();
   await importNext100Catalog();
+  await importApps18Catalog();
   server.listen(PORT, () => {
     console.log(`App download site running at http://localhost:${PORT}`);
     console.log(`Admin panel: http://localhost:${PORT}/admin/`);
