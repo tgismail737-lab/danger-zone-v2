@@ -230,7 +230,7 @@ async function askAssistant(query) {
   const q = String(query || "").trim();
   if (!q) return;
   addMiuMessage(q, "user");
-  const waiting = addMiuMessage("মিউ আপনার জন্য ঠিক app খুঁজছে…", "bot");
+  const waiting = addMiuMessage("বটু আপনার জন্য ঠিক app খুঁজছে…", "bot");
   if (button) button.disabled = true;
   try {
     const res = await fetch("/api/public/suggest?q=" + encodeURIComponent(q));
