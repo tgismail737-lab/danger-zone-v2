@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2">
+  <link rel="stylesheet" href="/css/style.css?v=3">
 </head>
 <body>
   <header class="site-header">
@@ -58,35 +58,62 @@
     </div>
 
     <div class="container search-area">
-      <label class="search-box search-box-large" for="searchInput">
-        <span class="search-icon" aria-hidden="true">&#128269;</span>
-        <input id="searchInput" type="search" placeholder="Search apps..." autocomplete="off">
-      </label>
+      <div class="search-row">
+        <label class="search-box search-box-large" for="searchInput">
+          <span class="search-icon" aria-hidden="true">&#128269;</span>
+          <input id="searchInput" type="search" placeholder="Search apps..." autocomplete="off">
+        </label>
+        <button class="miu-button" id="miuButton" type="button" aria-label="মিউ AI সহকারী খুলুন" aria-haspopup="dialog" aria-expanded="false" title="মিউ — কোন app লাগবে জিজ্ঞেস করুন">
+          <svg class="miu-cat" viewBox="0 0 100 100" role="img" aria-label="মিউ বিড়াল">
+            <circle cx="50" cy="50" r="48" fill="#fff7ed"/>
+            <path d="M24 38 L18 14 L42 27 Z" fill="#fb923c"/>
+            <path d="M76 38 L82 14 L58 27 Z" fill="#fb923c"/>
+            <path d="M27 34 L23 20 L38 28 Z" fill="#fda4af"/>
+            <path d="M73 34 L77 20 L62 28 Z" fill="#fda4af"/>
+            <ellipse cx="50" cy="56" rx="34" ry="30" fill="#fdba74"/>
+            <path d="M38 31 q3 7 0 13 M50 29 q3 7 0 13 M62 31 q-3 7 0 13" stroke="#ea580c" stroke-width="4" stroke-linecap="round" fill="none"/>
+            <circle cx="37" cy="55" r="5" fill="#111827"/>
+            <circle cx="63" cy="55" r="5" fill="#111827"/>
+            <circle cx="39" cy="53" r="1.7" fill="#fff"/>
+            <circle cx="65" cy="53" r="1.7" fill="#fff"/>
+            <path d="M46 65 q4-3 8 0 q-1 5-4 5 q-3 0-4-5" fill="#e11d48"/>
+            <path d="M50 70 q0 6-8 6 M50 70 q0 6 8 6" stroke="#7c2d12" stroke-width="3" stroke-linecap="round" fill="none"/>
+            <path d="M14 62 h18 M17 72 l16-4 M86 62 H68 M83 72 l-16-4" stroke="#9a3412" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="27" cy="68" r="6" fill="#fda4af" opacity=".65"/>
+            <circle cx="73" cy="68" r="6" fill="#fda4af" opacity=".65"/>
+          </svg>
+          <span class="miu-name">মিউ</span>
+        </button>
+      </div>
     </div>
 
-    <section class="container assistant-area" aria-label="AI app suggestion">
-      <div class="assistant-card">
-        <div class="assistant-head">
-          <div class="assistant-badge" aria-hidden="true">AI</div>
-          <div>
-            <h2>কোন app লাগবে?</h2>
-            <p>নিজের দরকারটা লিখুন। আমাদের store-এ থাকা app থেকেই সেরা ৩টা সাজেস্ট করব।</p>
-          </div>
+    <div class="miu-backdrop" id="miuBackdrop" hidden></div>
+    <section class="miu-chat" id="miuChat" role="dialog" aria-modal="true" aria-labelledby="miuTitle" hidden>
+      <div class="miu-chat-head">
+        <div class="miu-chat-avatar" aria-hidden="true">
+          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#fff7ed"/><path d="M24 38 L18 14 L42 27 Z" fill="#fb923c"/><path d="M76 38 L82 14 L58 27 Z" fill="#fb923c"/><ellipse cx="50" cy="56" rx="34" ry="30" fill="#fdba74"/><circle cx="37" cy="55" r="5" fill="#111827"/><circle cx="63" cy="55" r="5" fill="#111827"/><path d="M46 65 q4-3 8 0 q-1 5-4 5 q-3 0-4-5" fill="#e11d48"/><path d="M50 70 q0 6-8 6 M50 70 q0 6 8 6" stroke="#7c2d12" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
         </div>
-        <form class="assistant-form" id="assistantForm">
-          <input id="assistantInput" type="text" maxlength="300" autocomplete="off"
-            placeholder="যেমন: অফলাইনে ছবি বানানোর AI app লাগবে">
-          <button type="submit" id="assistantButton">সাজেস্ট করো</button>
-        </form>
-        <div class="assistant-chips" aria-label="উদাহরণ">
-          <button type="button" data-assistant-example="অফলাইনে ছবি বানানোর AI app লাগবে">অফলাইন AI ছবি</button>
-          <button type="button" data-assistant-example="পাসওয়ার্ড নিরাপদে রাখার app লাগবে">পাসওয়ার্ড রাখা</button>
-          <button type="button" data-assistant-example="খরচ আর বাজেট হিসাবের app লাগবে">খরচের হিসাব</button>
-          <button type="button" data-assistant-example="PDF বই পড়ার app লাগবে">PDF বই পড়া</button>
+        <div class="miu-chat-title">
+          <h2 id="miuTitle">মিউ</h2>
+          <p>আপনার AI app সহকারী</p>
         </div>
-        <div class="assistant-results" id="assistantResults" aria-live="polite"></div>
+        <button class="miu-close" id="miuClose" type="button" aria-label="Chat বন্ধ করুন">×</button>
       </div>
+      <div class="miu-messages" id="miuMessages" aria-live="polite">
+        <div class="miu-message miu-message-bot">মিউ! কোন ধরনের app লাগবে বলুন। আমাদের store-এ থাকা app থেকেই সেরা ৩টা সাজেস্ট করব।</div>
+      </div>
+      <div class="assistant-chips miu-chips" aria-label="উদাহরণ">
+        <button type="button" data-assistant-example="অফলাইনে ছবি বানানোর AI app লাগবে">অফলাইন AI ছবি</button>
+        <button type="button" data-assistant-example="পাসওয়ার্ড নিরাপদে রাখার app লাগবে">পাসওয়ার্ড রাখা</button>
+        <button type="button" data-assistant-example="খরচ আর বাজেট হিসাবের app লাগবে">খরচের হিসাব</button>
+        <button type="button" data-assistant-example="PDF বই পড়ার app লাগবে">PDF বই পড়া</button>
+      </div>
+      <form class="miu-form" id="assistantForm">
+        <input id="assistantInput" type="text" maxlength="300" autocomplete="off" placeholder="আপনার দরকারটা লিখুন…">
+        <button type="submit" id="assistantButton">পাঠান</button>
+      </form>
     </section>
+
 
     <div class="container sections" id="sectionsContainer">
       <div class="state-box" id="loadingState">Loading...</div>
@@ -99,6 +126,6 @@
       <p>আমাদের ওয়েবসাইটে আপনাদের সবাইকে স্বাগতম। Danger Zone (dangerzone.cyou) থেকে আপনারা বিনামূল্যে বিভিন্ন প্রিমিয়াম অ্যাপের ফ্রি ভার্সনগুলো ডাউনলোড করতে পারবেন, কোনো ঝুঁকি ছাড়াই। Video editing, photo editing, VPN, music, tools ও games — সব ধরনের অ্যাপ এখানে পাবেন।</p>
     </div>
   </noscript>
-  <script src="/js/home.js?v=3"></script>
+  <script src="/js/home.js?v=4"></script>
 </body>
 </html>

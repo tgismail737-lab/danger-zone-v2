@@ -214,42 +214,77 @@ function assistantItem(item) {
     </article>`;
 }
 
+function addMiuMessage(text, who) {
+  const box = document.getElementById("miuMessages");
+  if (!box) return null;
+  const div = document.createElement("div");
+  div.className = "miu-message " + (who === "user" ? "miu-message-user" : "miu-message-bot");
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
 async function askAssistant(query) {
-  const results = document.getElementById("assistantResults");
   const button = document.getElementById("assistantButton");
   const q = String(query || "").trim();
-  if (!q || !results) return;
+  if (!q) return;
+  addMiuMessage(q, "user");
+  const waiting = addMiuMessage("মিউ আপনার জন্য ঠিক app খুঁজছে…", "bot");
   if (button) button.disabled = true;
-  results.innerHTML = `<p class="assistant-message">আপনার জন্য ঠিক app খুঁজছি…</p>`;
   try {
     const res = await fetch("/api/public/suggest?q=" + encodeURIComponent(q));
     const data = await res.json();
     const suggestions = data.suggestions || [];
-    results.innerHTML = `
-      <p class="assistant-message">${esc(data.message || "")}</p>
-      ${suggestions.length ? `<div class="assistant-list">${suggestions.map(assistantItem).join("")}</div>` : ""}`;
+    if (waiting) {
+      waiting.innerHTML = `
+        <div>${esc(data.message || "")}</div>
+        ${suggestions.length ? `<div class="assistant-list">${suggestions.map(assistantItem).join("")}</div>` : ""}`;
+    }
   } catch (e) {
     console.error(e);
-    results.innerHTML = `<p class="assistant-message">দুঃখিত, এখন সাজেস্ট করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</p>`;
+    if (waiting) waiting.textContent = "দুঃখিত, এখন সাজেস্ট করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।";
   } finally {
     if (button) button.disabled = false;
+    const box = document.getElementById("miuMessages");
+    if (box) box.scrollTop = box.scrollHeight;
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("assistantForm");
   const input = document.getElementById("assistantInput");
+  const miuButton = document.getElementById("miuButton");
+  const miuChat = document.getElementById("miuChat");
+  const miuBackdrop = document.getElementById("miuBackdrop");
+  const miuClose = document.getElementById("miuClose");
+
+  function setMiuOpen(open) {
+    if (!miuChat || !miuBackdrop || !miuButton) return;
+    miuChat.hidden = !open;
+    miuBackdrop.hidden = !open;
+    miuButton.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && input) setTimeout(() => input.focus(), 50);
+  }
+
+  if (miuButton) miuButton.addEventListener("click", () => setMiuOpen(true));
+  if (miuClose) miuClose.addEventListener("click", () => setMiuOpen(false));
+  if (miuBackdrop) miuBackdrop.addEventListener("click", () => setMiuOpen(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && miuChat && !miuChat.hidden) setMiuOpen(false);
+  });
+
   if (form && input) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      askAssistant(input.value);
+      const q = input.value;
+      input.value = "";
+      askAssistant(q);
     });
   }
   document.querySelectorAll("[data-assistant-example]").forEach(btn => {
     btn.addEventListener("click", () => {
-      const q = btn.getAttribute("data-assistant-example") || "";
-      if (input) input.value = q;
-      askAssistant(q);
+      askAssistant(btn.getAttribute("data-assistant-example") || "");
     });
   });
 });

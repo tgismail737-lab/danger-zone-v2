@@ -201,3 +201,43 @@ img{display:block;max-width:100%}
   .assistant-item{grid-template-columns:52px 1fr;gap:11px;padding:12px}
   .assistant-item img,.assistant-item .assistant-placeholder{width:52px;height:52px;border-radius:13px}
 }
+
+/* Miu cat assistant */
+.search-row{display:flex;align-items:center;gap:12px;max-width:860px;margin:0 auto}
+.search-row .search-box-large{flex:1;min-width:0;margin:0}
+.miu-button{flex:0 0 auto;width:64px;height:64px;border:3px solid #fb923c;border-radius:50%;background:#fff7ed;padding:2px;cursor:pointer;position:relative;box-shadow:0 10px 24px rgba(234,88,12,.28);transition:transform .16s ease,box-shadow .16s ease}
+.miu-button:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 14px 30px rgba(234,88,12,.34)}
+.miu-cat{width:100%;height:100%;display:block;border-radius:50%}
+.miu-name{position:absolute;right:-4px;bottom:-7px;background:#e11d48;color:#fff;font-size:12px;font-weight:900;line-height:1;padding:5px 8px;border-radius:999px;border:2px solid #fff}
+.miu-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.48);z-index:80}
+.miu-chat{position:fixed;right:18px;bottom:18px;width:min(430px,calc(100vw - 24px));max-height:min(720px,calc(100dvh - 24px));z-index:90;background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden;border:1px solid #fed7aa}
+.miu-chat[hidden],.miu-backdrop[hidden]{display:none}
+.miu-chat-head{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(135deg,#fff7ed,#ffe4e6);border-bottom:1px solid #fed7aa}
+.miu-chat-avatar{width:52px;height:52px;flex:0 0 auto;border-radius:50%;overflow:hidden;border:2px solid #fb923c;background:#fff7ed}
+.miu-chat-avatar svg{width:100%;height:100%;display:block}
+.miu-chat-title{flex:1;min-width:0}
+.miu-chat-title h2{margin:0;font-size:22px;line-height:1.1;color:#7c2d12}
+.miu-chat-title p{margin:2px 0 0;color:#9a3412;font-size:13px;font-weight:700}
+.miu-close{width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:#7c2d12;font-size:28px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(124,45,18,.16)}
+.miu-messages{padding:16px;overflow-y:auto;background:#f8fafc;min-height:180px}
+.miu-message{max-width:88%;padding:11px 13px;border-radius:16px;margin:0 0 10px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.miu-message-bot{background:#fff;color:#182235;border:1px solid #e2e8f0;border-bottom-left-radius:5px}
+.miu-message-user{background:#2563eb;color:#fff;margin-left:auto;border-bottom-right-radius:5px}
+.miu-message .assistant-list{margin-top:10px}
+.miu-message .assistant-item{grid-template-columns:52px 1fr;padding:11px;border:1px solid #e2e8f0}
+.miu-message .assistant-item img,.miu-message .assistant-item .assistant-placeholder{width:52px;height:52px;border-radius:13px}
+.miu-message .assistant-item h3{font-size:16px}
+.miu-chips{padding:10px 14px 0;margin:0;background:#fff}
+.miu-chips button{border-color:#fed7aa;background:#fff7ed;color:#9a3412}
+.miu-form{display:flex;gap:9px;padding:13px 14px 15px;background:#fff}
+.miu-form input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:14px;padding:13px 14px;font-size:16px;outline:0;color:#111827}
+.miu-form input:focus{border-color:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.2)}
+.miu-form button{flex:0 0 auto;border:0;border-radius:14px;padding:0 18px;background:#e11d48;color:#fff;font-size:15px;font-weight:900;cursor:pointer}
+.miu-form button:disabled{opacity:.65;cursor:wait}
+@media (max-width:700px){
+  .search-row{gap:9px}
+  .miu-button{width:56px;height:56px;border-width:2px}
+  .miu-chat{right:8px;left:8px;bottom:8px;width:auto;max-height:calc(100dvh - 16px);border-radius:20px}
+  .miu-messages{min-height:150px;padding:13px}
+  .miu-message{max-width:94%}
+}
