@@ -157,8 +157,8 @@ async function doSearch(q) {
     if (apps.length === 0) {
       container.innerHTML = `
         <div class="state-box">
-          <h3>No results found</h3>
-          <p>No app found for "${esc(query)}".</p>
+          <h3>দুঃখিত</h3>
+          <p>এই appটি আমাদের store-এ এখন available নেই।</p>
         </div>`;
       return;
     }

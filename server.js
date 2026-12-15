@@ -599,6 +599,12 @@ async function handleApi(req, res, urlObj) {
       return replyOnly('আমি ভালো আছি, ধন্যবাদ! আপনি কেমন আছেন? কোনো app লাগলে বলুন।');
     }
 
+    // Named apps that are not in this store
+    const unavailableApps = ['facebook','ফেসবুক','instagram','ইনস্টাগ্রাম','tiktok','টিকটক','youtube','ইউটিউব','google chrome','chrome browser','gmail','google drive','google photos','google maps','spotify','netflix','amazon','snapchat','twitter','linkedin','pinterest','reddit','discord','zoom','microsoft teams','outlook','pubg','free fire','canva','picsart','adobe','photoshop','lightroom','inshot','kinemaster','alight motion'];
+    if (unavailableApps.some(name => query.includes(norm(name)))) {
+      return replyOnly('দুঃখিত, এই appটি আমাদের store-এ এখন available নেই। একই ধরনের অন্য app লাগলে কী কাজের জন্য লাগবে বলুন, আমি store থেকে সাজেস্ট করব।');
+    }
+
     // Clarifying questions: understand the exact type before suggesting.
     if (hasAny('পাসওয়ার্ড','password') && !hasAny('vault','ভল্ট','ম্যানেজার','manager','জমা','রাখা','রাখতে','authenticator','otp','2fa','two factor','টু ফ্যাক্টর','কোড')) {
       return replyOnly('কী ধরনের পাসওয়ার্ড app চান?', [
@@ -732,7 +738,7 @@ async function handleApi(req, res, urlObj) {
       query: rawQuery,
       message: scored.length
         ? 'আপনার দরকার অনুযায়ী আমাদের store থেকে এই appগুলো সবচেয়ে ভালো মিলেছে:'
-        : 'দুঃখিত, এই দরকারের সঙ্গে মিলিয়ে আমাদের store-এ ঠিক app পাইনি। অন্য কথায় লিখে আবার চেষ্টা করুন।',
+        : 'দুঃখিত, এই appটি আমাদের store-এ এখন available নেই। একই ধরনের অন্য app লাগলে কী কাজের জন্য লাগবে বলুন, আমি store থেকে সাজেস্ট করব।',
       suggestions: scored,
     });
   }
