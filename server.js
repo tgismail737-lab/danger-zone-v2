@@ -651,12 +651,19 @@ async function handleApi(req, res, urlObj) {
 
     // Named apps that are not in this store
     const unavailableApps = ['whatsapp','telegram','imo','facebook','ফেসবুক','instagram','ইনস্টাগ্রাম','tiktok','টিকটক','youtube','ইউটিউব','google chrome','chrome browser','gmail','google drive','google photos','google maps','spotify','netflix','amazon','snapchat','twitter','linkedin','pinterest','reddit','discord','zoom','microsoft teams','outlook','pubg','free fire','canva','picsart','adobe','photoshop','lightroom','inshot','kinemaster','alight motion'];
-    if (unavailableApps.some(name => query.includes(norm(name)))) {
+    // Only say "not available" when the visitor is asking for that named app itself.
+    // If they mention Facebook/YouTube/etc. as context for another need
+    // (e.g. "আমার Facebook, YouTube সব আইডির পাসওয়ার্ড এক জায়গায় রাখব"),
+    // understand the need and suggest a store app instead.
+    const needWords = ['পাসওয়ার্ড','password','রাখব','রাখতে','রাখা','ভুলে','হিসাব','খরচ','বাজেট','নোট','ছবি','ভিডিও এডিট','অনুবাদ','বই','pdf','পিডিএফ','গান','ম্যাপ','আবহাওয়া','ব্রাউজার','vpn','ভিপিএন','ফাইল','কীবোর্ড','অভিধান','বাজার','স্বাস্থ্য','ব্যায়াম','অভ্যাস','সাজেস্ট','suggest','কাজের জন্য','জন্য একটা','এক জায়গায়','নিরাপদে','সুরক্ষিত'];
+    const hasNeed = needWords.some(w => query.includes(norm(w)));
+    const namedHit = unavailableApps.find(name => query.includes(norm(name)));
+    if (namedHit && !hasNeed) {
       return replyOnly('দুঃখিত, এই appটি আমাদের store-এ এখন available নেই। একই ধরনের অন্য app লাগলে কী কাজের জন্য লাগবে বলুন, আমি store থেকে সাজেস্ট করব।');
     }
 
     // Clarifying questions: understand the exact type before suggesting.
-    if (hasAny('পাসওয়ার্ড','password') && !hasAny('vault','ভল্ট','ম্যানেজার','manager','জমা','রাখা','রাখতে','authenticator','otp','2fa','two factor','টু ফ্যাক্টর','কোড')) {
+    if (hasAny('পাসওয়ার্ড','password') && !hasAny('vault','ভল্ট','ম্যানেজার','manager','জমা','রাখা','রাখতে','রাখব','এক জায়গায়','ভুলে যাই','ভুলে যাচ্ছি','authenticator','otp','2fa','two factor','টু ফ্যাক্টর','কোড')) {
       return replyOnly('কী ধরনের পাসওয়ার্ড app চান?', [
         { label:'পাসওয়ার্ড জমা রাখার vault', query:'পাসওয়ার্ড জমা রাখার vault manager app লাগবে' },
         { label:'Two-factor authentication কোড', query:'two factor authentication otp authenticator app লাগবে' },
@@ -711,7 +718,7 @@ async function handleApi(req, res, urlObj) {
       { keys:['চ্যাট','chat','মেসেজ','message','কল','call','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
       { keys:['ব্রাউজার','browser','ওয়েব','website','ইন্টারনেট চালানো'], words:['ব্রাউজার','browser','ওয়েব','web'], sections:['Browser'] },
       { keys:['vpn','ভিপিএন','ip বদল','আইপি'], words:['vpn','ভিপিএন','ip'], sections:['VPN'] },
-      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':35,'keepassdx':30} },
+      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড রাখব','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার','vault','ভল্ট','পাসওয়ার্ড জমা','পাসওয়ার্ড এক জায়গায়','সকল আইডির পাসওয়ার্ড','সব পাসওয়ার্ড','পাসওয়ার্ড ভুলে'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':35,'keepassdx':30} },
       { keys:['otp','2fa','authenticator','লগইন কোড','two factor','টু ফ্যাক্টর'], words:['otp','authenticator','2fa','two factor'], sections:['Tools'], slugs:{'aegis-authenticator':40,'ente-auth':35} },
       { keys:['নোট','note','লেখালেখি','todo','কাজের তালিকা','task'], words:['নোট','note','লেখা','todo','task','তালিকা'], sections:['Productivity'] },
       { keys:['pdf','পিডিএফ','বই','book','ebook','পড়া','reader'], words:['pdf','পিডিএফ','বই','book','ebook','reader','পড়া'], sections:['Productivity','Education'] },
@@ -784,10 +791,18 @@ async function handleApi(req, res, urlObj) {
       .sort((x, y) => y.score - x.score || (y.app.download_count || 0) - (x.app.download_count || 0))
       .slice(0, 3);
 
+    let needMessage = 'আপনার দরকার অনুযায়ী আমাদের store থেকে এই appগুলো সবচেয়ে ভালো মিলেছে:';
+    if (hasAny('পাসওয়ার্ড','password') && hasAny('রাখব','রাখতে','রাখা','এক জায়গায়','ভুলে','জমা','vault','ম্যানেজার')) {
+      needMessage = 'বুঝেছি — আপনার প্রয়োজন হলো সব আইডির পাসওয়ার্ড এক জায়গায় সুরক্ষিতভাবে রাখা, যাতে ভুলে গেলেও বারবার নতুন পাসওয়ার্ড বদলানোর ঝামেলা না হয়। আপনার জন্য এই appগুলো সাজেস্ট করছি, এখানে সকল পাসওয়ার্ড নিরাপদে রাখতে পারবেন:';
+    } else if (hasAny('খরচ','বাজেট','expense','budget')) {
+      needMessage = 'বুঝেছি — আপনার প্রয়োজন হলো খরচ আর বাজেটের হিসাব সহজে রাখা। আপনার জন্য এই appগুলো সাজেস্ট করছি:';
+    } else if (hasAny('ছবি বানানো','ছবি বানাতে','ai ছবি')) {
+      needMessage = 'বুঝেছি — আপনার প্রয়োজন হলো AI দিয়ে ছবি বানানো। আপনার জন্য এই appগুলো সাজেস্ট করছি:';
+    }
     return json(res, 200, {
       query: rawQuery,
       message: scored.length
-        ? 'আপনার দরকার অনুযায়ী আমাদের store থেকে এই appগুলো সবচেয়ে ভালো মিলেছে:'
+        ? needMessage
         : 'দুঃখিত, এই appটি আমাদের store-এ এখন available নেই। একই ধরনের অন্য app লাগলে কী কাজের জন্য লাগবে বলুন, আমি store থেকে সাজেস্ট করব।',
       suggestions: scored,
     });
