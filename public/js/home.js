@@ -191,13 +191,14 @@ function setupVoiceButton(button, input, onFinalText) {
       input.focus();
       return;
     }
+    const originalPlaceholder = input.placeholder;
     const recognition = new SpeechRecognition();
     recognition.lang = "bn-BD";
     recognition.interimResults = true;
     recognition.continuous = false;
     let finalText = "";
     button.classList.add("listening");
-    input.placeholder = "শুনছি… কথা বলুন";
+    input.placeholder = originalPlaceholder;
     recognition.onresult = (event) => {
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -208,10 +209,11 @@ function setupVoiceButton(button, input, onFinalText) {
       input.value = (finalText || interim).trim();
     };
     recognition.onerror = () => {
-      input.placeholder = "ভয়েস শোনা যায়নি, আবার চেষ্টা করুন";
+      input.placeholder = originalPlaceholder;
     };
     recognition.onend = () => {
       button.classList.remove("listening");
+      input.placeholder = originalPlaceholder;
       const text = (finalText || input.value || "").trim();
       if (text && onFinalText) onFinalText(text);
     };
