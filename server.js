@@ -338,6 +338,77 @@ async function setSetting(key, value) {
   await db.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [key, String(value ?? '')]);
 }
 
+// ---- One-time catalog import (100 daily-life apps, 2026-12-15) ----
+// Idempotent: existing slugs are skipped, and a settings flag stops re-runs.
+// If a run is interrupted, the next startup resumes the missing apps only.
+const APPS100_IMPORT_VERSION = '2026-12-15-v1';
+async function importApps100Catalog() {
+  const done = await getSetting('apps100_import_version', '');
+  if (done === APPS100_IMPORT_VERSION) return;
+  const catalogPath = path.join(ROOT, 'catalog-apps100.json');
+  if (!fs.existsSync(catalogPath)) return;
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  if (!Array.isArray(catalog) || catalog.length !== 100) {
+    throw new Error('catalog-apps100.json must contain exactly 100 apps');
+  }
+  let added = 0;
+  let skipped = 0;
+  for (const item of catalog) {
+    const slug = slugify(item.slug || item.name);
+    const existing = await db.get('SELECT id FROM apps WHERE slug = ?', [slug]);
+    if (existing) { skipped++; continue; }
+
+    const sectionName = String(item.section || '').trim();
+    let sectionId = null;
+    if (sectionName) {
+      const section = await db.get(
+        'SELECT id FROM sections WHERE LOWER(name) = LOWER(?) ORDER BY id ASC LIMIT 1',
+        [sectionName]
+      );
+      if (section) {
+        sectionId = section.id;
+      } else {
+        const max = (await db.get('SELECT COALESCE(MAX(sort_order),0) as m FROM sections')).m || 0;
+        const info = await db.run(
+          'INSERT INTO sections (name, sort_order, visible, created_at) VALUES (?, ?, 1, ?)',
+          [sectionName, Number(max) + 1, nowIso()]
+        );
+        sectionId = Number(info.lastInsertRowid);
+      }
+    }
+
+    let iconUrl = '';
+    if (item.icon_base64) {
+      iconUrl = `/uploads/icons/apps100-${slug}.jpg`;
+      await db.run(
+        `INSERT INTO files (path, content_type, data, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(path) DO UPDATE SET content_type = excluded.content_type, data = excluded.data`,
+        [iconUrl, 'image/jpeg', Buffer.from(item.icon_base64, 'base64'), nowIso()]
+      );
+    }
+
+    await db.run(
+      `INSERT INTO apps (section_id, name, slug, description, icon_file, image_file, apk_file, version, size_mb, visible, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 1, ?, ?)`,
+      [
+        sectionId,
+        String(item.name || '').trim(),
+        slug,
+        String(item.description || '').trim(),
+        iconUrl,
+        String(item.apk_url || '').trim(),
+        String(item.version || '').trim(),
+        String(item.size_mb ?? '').trim(),
+        nowIso(),
+        nowIso(),
+      ]
+    );
+    added++;
+  }
+  await setSetting('apps100_import_version', APPS100_IMPORT_VERSION);
+  console.log(`Apps100 catalog import: added ${added}, skipped ${skipped}`);
+}
+
 
 // ---- SEO: robots.txt, sitemap.xml, app page meta ----
 function escapeHtml(str) {
@@ -992,6 +1063,7 @@ const server = http.createServer(async (req, res) => {
 (async () => {
   await db.initSchema();
   await ensureDefaultAdmin();
+  await importApps100Catalog();
   server.listen(PORT, () => {
     console.log(`App download site running at http://localhost:${PORT}`);
     console.log(`Admin panel: http://localhost:${PORT}/admin/`);
