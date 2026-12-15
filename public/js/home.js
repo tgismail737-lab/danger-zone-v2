@@ -180,6 +180,45 @@ function debounce(fn, ms) {
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
 
+
+function setupVoiceButton(button, input, onFinalText) {
+  if (!button || !input) return;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  button.addEventListener("click", () => {
+    if (!SpeechRecognition) {
+      input.value = "";
+      input.placeholder = "এই browser-এ ভয়েস সাপোর্ট নেই, লিখে পাঠান";
+      input.focus();
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = "bn-BD";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    let finalText = "";
+    button.classList.add("listening");
+    input.placeholder = "শুনছি… কথা বলুন";
+    recognition.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const text = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += text;
+        else interim += text;
+      }
+      input.value = (finalText || interim).trim();
+    };
+    recognition.onerror = () => {
+      input.placeholder = "ভয়েস শোনা যায়নি, আবার চেষ্টা করুন";
+    };
+    recognition.onend = () => {
+      button.classList.remove("listening");
+      const text = (finalText || input.value || "").trim();
+      if (text && onFinalText) onFinalText(text);
+    };
+    try { recognition.start(); } catch (e) { button.classList.remove("listening"); }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   loadHome();
   const input = document.getElementById("searchInput");
@@ -272,6 +311,19 @@ document.addEventListener("DOMContentLoaded", () => {
     miuButton.setAttribute("aria-expanded", open ? "true" : "false");
     if (open && input) setTimeout(() => input.focus(), 50);
   }
+
+  setupVoiceButton(document.getElementById("searchVoiceButton"), document.getElementById("searchInput"), (text) => {
+    const searchInput = document.getElementById("searchInput");
+    if (searchInput) {
+      searchInput.value = text;
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      searchInput.focus();
+    }
+  });
+  setupVoiceButton(document.getElementById("chatVoiceButton"), input, (text) => {
+    if (input) input.value = "";
+    askAssistant(text);
+  });
 
   if (miuButton) miuButton.addEventListener("click", () => setMiuOpen(true));
   if (miuClose) miuClose.addEventListener("click", () => setMiuOpen(false));
