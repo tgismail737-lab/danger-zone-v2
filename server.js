@@ -739,6 +739,7 @@ async function handleApi(req, res, urlObj) {
       { keys:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], words:['প্রাইভেসি','privacy','গোপনীয়তা','নিরাপত্তা','security','tracker','ট্র্যাকার'], sections:['Browser','Messaging','VPN','Tools'] },
       { keys:['ফ্রি','free','বিনামূল্যে','টাকা ছাড়া'], words:['ফ্রি','free','বিনামূল্যে','ওপেন-সোর্স','open-source'], sections:[] },
       { keys:['অ্যাকাউন্ট ছাড়া','no account','without account','লগইন ছাড়া'], words:['অ্যাকাউন্ট ছাড়া','লগইন ছাড়া','no account'], sections:[] },
+      { keys:['নামাজ','prayer','আজান','কিবলা','qibla','রোজা'], words:['নামাজ','prayer','আজান','কিবলা','qibla'], sections:['Health & Daily Life','Education'], slugs:{'athan':200} },
       { keys:['মুদ্রা','currency','ডলার','dollar','converter','কনভার্টার','unit'], words:['মুদ্রা','currency','converter','কনভার্টার','unit'], sections:['Travel & Weather','Finance & Shopping'] },
     ];
 
