@@ -588,9 +588,11 @@ async function handleApi(req, res, urlObj) {
       { keys:['ভিডিও এডিট','video edit','ভিডিও বানানো','reels','রিলস'], words:['ভিডিও এডিট','video editor','ভিডিও বানানো','reels'], sections:['Video Editing'] },
       { keys:['ভিডিও দেখা','video player','মুভি','movie','youtube','ইউটিউব'], words:['ভিডিও','video','player','মুভি','youtube'], sections:['Video Player'] },
       { keys:['গান','music','মিউজিক','podcast','পডকাস্ট','audiobook','অডিওবুক'], words:['গান','music','মিউজিক','podcast','পডকাস্ট','audiobook','অডিও'], sections:['Music & Podcast'] },
-      { keys:['চ্যাট','chat','মেসেজ','message','কল','call','ভিডিও কল','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
+      { keys:['ভিডিও কল','video call','ভয়েস কল','voice call'], words:['ভিডিও কল','video call','ভয়েস কল','voice call','কল'], sections:['Messaging'], slugs:{'imo':35,'whatsapp-messenger':30,'viber':25,'telegram':20,'signal':15} },
+      { keys:['চ্যাট','chat','মেসেজ','message','কল','call','messenger'], words:['চ্যাট','chat','মেসেজ','message','কল','call','messaging'], sections:['Messaging'] },
       { keys:['ব্রাউজার','browser','ওয়েব','website','ইন্টারনেট চালানো'], words:['ব্রাউজার','browser','ওয়েব','web'], sections:['Browser'] },
       { keys:['vpn','ভিপিএন','ip বদল','আইপি'], words:['vpn','ভিপিএন','ip'], sections:['VPN'] },
+      { keys:['পাসওয়ার্ড রাখা','পাসওয়ার্ড নিরাপদে','password manager','পাসওয়ার্ড ম্যানেজার'], words:['পাসওয়ার্ড ম্যানেজার','password manager','পাসওয়ার্ড রাখা','vault'], sections:['Tools'], slugs:{'bitwarden':35,'keepassdx':30} },
       { keys:['পাসওয়ার্ড','password','otp','2fa','authenticator','লগইন কোড'], words:['পাসওয়ার্ড','password','otp','authenticator','2fa'], sections:['Tools'] },
       { keys:['নোট','note','লেখালেখি','todo','কাজের তালিকা','task'], words:['নোট','note','লেখা','todo','task','তালিকা'], sections:['Productivity'] },
       { keys:['pdf','পিডিএফ','বই','book','ebook','পড়া','reader'], words:['pdf','পিডিএফ','বই','book','ebook','reader','পড়া'], sections:['Productivity','Education'] },
@@ -616,6 +618,7 @@ async function handleApi(req, res, urlObj) {
 
     const weighted = new Map();
     const preferredSections = new Map();
+    const slugBoosts = new Map();
     const addWord = (w, weight) => {
       const key = norm(w);
       if (!key || stop.has(key)) return;
@@ -627,6 +630,7 @@ async function handleApi(req, res, urlObj) {
       if (!hit) continue;
       intent.words.forEach(w => addWord(w, 5));
       intent.sections.forEach(s => preferredSections.set(s, (preferredSections.get(s) || 0) + 8));
+      Object.entries(intent.slugs || {}).forEach(([slug, boost]) => slugBoosts.set(slug, Math.max(slugBoosts.get(slug) || 0, boost)));
     }
 
     const rows = await db.all(`
@@ -639,7 +643,7 @@ async function handleApi(req, res, urlObj) {
       const name = norm(a.name);
       const section = String(a.section_name || '');
       const desc = norm(a.description);
-      let score = preferredSections.get(section) || 0;
+      let score = (preferredSections.get(section) || 0) + (slugBoosts.get(a.slug) || 0);
       const reasons = [];
       if (name && query.includes(name)) { score += 40; reasons.push('নাম মিলেছে'); }
       for (const [word, weight] of weighted.entries()) {
