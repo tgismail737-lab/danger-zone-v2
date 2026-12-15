@@ -417,6 +417,41 @@ async function importNext100Catalog() {
   await importCatalogFile('apps_next100_import_version', NEXT100_IMPORT_VERSION, 'catalog-next100.json', 'next100', 'Next100');
 }
 
+
+// Server-side homepage content so search engines see app links without JavaScript.
+async function serveHomePage(req, res) {
+  const filePath = path.join(PUBLIC, 'index.html');
+  let html = fs.readFileSync(filePath, 'utf8');
+  try {
+    const sections = await db.all('SELECT * FROM sections WHERE visible = 1 ORDER BY sort_order ASC, id ASC');
+    const apps = await db.all(`SELECT a.*, s.name as section_name FROM apps a LEFT JOIN sections s ON s.id = a.section_id
+      WHERE a.visible = 1 AND (a.section_id IS NULL OR s.visible = 1)
+      ORDER BY COALESCE(s.sort_order, 9999) ASC, a.id ASC`);
+    const bySection = new Map();
+    for (const a of apps) {
+      const key = a.section_name || '';
+      if (!bySection.has(key)) bySection.set(key, []);
+      bySection.get(key).push(a);
+    }
+    const orderedNames = sections.map(x => x.name).filter(n => bySection.has(n));
+    for (const n of bySection.keys()) if (!orderedNames.includes(n)) orderedNames.push(n);
+    const blocks = orderedNames.map(name => {
+      const cards = bySection.get(name).map(a => `
+        <div class="app-card"><a class="app-card-main" href="/app/${encodeURIComponent(a.slug)}" title="${escapeHtml(a.name)}">
+          <div class="app-icon-wrap">${a.icon_file ? `<img class="app-icon" src="${escapeHtml(a.icon_file)}" alt="${escapeHtml(a.name)}" loading="lazy">` : ''}</div>
+          <div class="app-name">${escapeHtml(a.name)}</div>
+        </a></div>`).join('');
+      return `<section class="section-block">${name ? `<h2 class="section-title">${escapeHtml(name)}</h2>` : ''}<div class="app-grid">${cards}</div></section>`;
+    }).join('');
+    const intro = `<section class="section-block"><h2 class="section-title">Danger Zone থেকে ফ্রি অ্যাপ ডাউনলোড</h2><p>Danger Zone (dangerzone.cyou)-এ ${apps.length}টি কাজের Android app আছে official APK download link-সহ। Video editing, photo editing, VPN, AI tools, music, productivity, education, health ও daily life-এর app বাংলায় বিবরণসহ ফ্রি ডাউনলোড করুন।</p></section>`;
+    html = html.replace('<div class="state-box" id="loadingState">Loading...</div>', intro + blocks);
+  } catch (e) { console.error('Home SSR failed', e); }
+  const buf = Buffer.from(html, 'utf8');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+  if (req.method === 'HEAD') { res.end(); return; }
+  res.end(buf);
+}
+
 // ---- SEO: robots.txt, sitemap.xml, app page meta ----
 function escapeHtml(str) {
   return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1227,6 +1262,8 @@ const server = http.createServer(async (req, res) => {
       if (slug && !slug.includes('/')) return await serveAppPage(req, res, slug);
       return serveStatic(req, res, '/app.html');
     }
+
+    if (p === '/') return await serveHomePage(req, res);
 
     if (p.startsWith('/uploads/')) {
       return await serveUpload(req, res, p);
