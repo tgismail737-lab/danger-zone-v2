@@ -342,14 +342,15 @@ async function setSetting(key, value) {
 // Idempotent: existing slugs are skipped, and a settings flag stops re-runs.
 // If a run is interrupted, the next startup resumes the missing apps only.
 const APPS100_IMPORT_VERSION = '2026-12-15-v1';
-async function importApps100Catalog() {
-  const done = await getSetting('apps100_import_version', '');
-  if (done === APPS100_IMPORT_VERSION) return;
-  const catalogPath = path.join(ROOT, 'catalog-apps100.json');
+const NEXT100_IMPORT_VERSION = '2026-12-15-v1';
+async function importCatalogFile(settingKey, version, fileName, iconPrefix, label) {
+  const done = await getSetting(settingKey, '');
+  if (done === version) return;
+  const catalogPath = path.join(ROOT, fileName);
   if (!fs.existsSync(catalogPath)) return;
   const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
   if (!Array.isArray(catalog) || catalog.length !== 100) {
-    throw new Error('catalog-apps100.json must contain exactly 100 apps');
+    throw new Error(fileName + ' must contain exactly 100 apps');
   }
   let added = 0;
   let skipped = 0;
@@ -379,7 +380,7 @@ async function importApps100Catalog() {
 
     let iconUrl = '';
     if (item.icon_base64) {
-      iconUrl = `/uploads/icons/apps100-${slug}.jpg`;
+      iconUrl = `/uploads/icons/${iconPrefix}-${slug}.jpg`;
       await db.run(
         `INSERT INTO files (path, content_type, data, created_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(path) DO UPDATE SET content_type = excluded.content_type, data = excluded.data`,
@@ -405,10 +406,16 @@ async function importApps100Catalog() {
     );
     added++;
   }
-  await setSetting('apps100_import_version', APPS100_IMPORT_VERSION);
-  console.log(`Apps100 catalog import: added ${added}, skipped ${skipped}`);
+  await setSetting(settingKey, version);
+  console.log(`${label} catalog import: added ${added}, skipped ${skipped}`);
 }
 
+async function importApps100Catalog() {
+  await importCatalogFile('apps100_import_version', APPS100_IMPORT_VERSION, 'catalog-apps100.json', 'apps100', 'Apps100');
+}
+async function importNext100Catalog() {
+  await importCatalogFile('apps_next100_import_version', NEXT100_IMPORT_VERSION, 'catalog-next100.json', 'next100', 'Next100');
+}
 
 // ---- SEO: robots.txt, sitemap.xml, app page meta ----
 function escapeHtml(str) {
@@ -1238,6 +1245,7 @@ const server = http.createServer(async (req, res) => {
   await db.initSchema();
   await ensureDefaultAdmin();
   await importApps100Catalog();
+  await importNext100Catalog();
   server.listen(PORT, () => {
     console.log(`App download site running at http://localhost:${PORT}`);
     console.log(`Admin panel: http://localhost:${PORT}/admin/`);
