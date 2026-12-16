@@ -491,7 +491,7 @@ function serveRobots(req, res) {
 
 
 async function serveLlms(req, res) {
-  const apps = await db.all(`SELECT a.name, a.slug, s.name AS section_name FROM apps a LEFT JOIN sections s ON s.id = a.section_id WHERE a.visible = 1 ORDER BY s.sort_order, s.id, a.sort_order, a.id`);
+  const apps = await db.all(`SELECT a.name, a.slug, s.name AS section_name FROM apps a LEFT JOIN sections s ON s.id = a.section_id WHERE a.visible = 1 ORDER BY s.sort_order, s.id, a.id`);
   const sections = {};
   for (const a of apps) { const k = a.section_name || 'Apps'; (sections[k] = sections[k] || []).push(a); }
   const lines = [
