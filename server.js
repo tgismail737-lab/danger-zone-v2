@@ -489,6 +489,32 @@ function serveRobots(req, res) {
   res.end(body);
 }
 
+
+async function serveLlms(req, res) {
+  const apps = await db.all(`SELECT a.name, a.slug, s.name AS section_name FROM apps a LEFT JOIN sections s ON s.id = a.section_id WHERE a.visible = 1 ORDER BY s.sort_order, s.id, a.sort_order, a.id`);
+  const sections = {};
+  for (const a of apps) { const k = a.section_name || 'Apps'; (sections[k] = sections[k] || []).push(a); }
+  const lines = [
+    '# Danger Zone',
+    '',
+    '> Danger Zone (dangerzone.cyou) is a free Android app download website with 500 useful apps in 14 categories. Every app page has a detailed Bangla description and an official APK download link from the app developer. No mod or pirated APKs.',
+    '',
+    '## Main pages',
+    `- [Home](${SITE_URL}/): all 500 free apps by category`,
+    `- [Sitemap](${SITE_URL}/sitemap.xml): every app page URL`,
+    ''
+  ];
+  for (const [name, list] of Object.entries(sections)) {
+    lines.push(`## ${name}`);
+    for (const a of list) lines.push(`- [${a.name}](${SITE_URL}/app/${encodeURIComponent(a.slug)})`);
+    lines.push('');
+  }
+  const body = lines.join('\n');
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'public, max-age=3600' });
+  if (req.method === 'HEAD') { res.end(); return; }
+  res.end(body);
+}
+
 async function serveSitemap(req, res) {
   const apps = await db.all(`SELECT slug, updated_at, created_at FROM apps WHERE visible = 1 ORDER BY updated_at DESC, id DESC LIMIT 50000`);
   const urls = [`  <url><loc>${SITE_URL}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`];
@@ -1313,6 +1339,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/health') return json(res, 200, { ok: true, db: db.usePg ? 'postgres' : 'sqlite' });
     if (p === '/robots.txt') return serveRobots(req, res);
     if (p === '/sitemap.xml') return await serveSitemap(req, res);
+    if (p === '/llms.txt') return await serveLlms(req, res);
 
     if (p.startsWith('/api/')) {
       return await handleApi(req, res, urlObj);
