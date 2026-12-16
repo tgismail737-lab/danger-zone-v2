@@ -1307,7 +1307,7 @@ async function handleApi(req, res, urlObj) {
     const s = await requireAdmin(req, res); if (!s) return;
     const body = await readJson(req);
     const next = String(body.new_password || '');
-    if (next.length < 6) return badRequest(res, 'New password must be at least 6 characters');
+    if (next.length < 4) return badRequest(res, 'New password must be at least 4 characters');
     await db.run('UPDATE admins SET password_hash = ? WHERE id = ?', [hashPassword(next), s.admin_id]);
     return json(res, 200, { ok: true });
   }

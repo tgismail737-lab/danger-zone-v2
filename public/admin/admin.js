@@ -444,7 +444,7 @@ async function changePassword(e) {
   msg.className = 'form-error';
   const next = document.getElementById('newPassword').value;
   const confirm = document.getElementById('confirmPassword').value;
-  if (next.length < 6) { msg.textContent = 'New password must be at least 6 characters.'; msg.style.display='block'; return; }
+  if (next.length < 4) { msg.textContent = 'New password must be at least 4 characters.'; msg.style.display='block'; return; }
   if (next !== confirm) { msg.textContent = 'New passwords do not match.'; msg.style.display='block'; return; }
   try {
     await api('/api/admin/password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ new_password: next }) });
